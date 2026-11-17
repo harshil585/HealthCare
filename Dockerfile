@@ -5,7 +5,7 @@ WORKDIR /app
 # Copy maven wrapper and pom first for dependency caching
 COPY healthcare-system/.mvn/ .mvn/
 COPY healthcare-system/mvnw healthcare-system/pom.xml ./
-RUN chmod +x mvnw
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
 RUN ./mvnw dependency:go-offline -B
 
 # Copy source and build

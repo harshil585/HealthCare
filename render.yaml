@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: healthcare-backend
+    runtime: docker
+    dockerfilePath: Dockerfile
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+    envVars:
+      - key: DB_DRIVER
+        value: org.postgresql.Driver
+      - key: DB_DIALECT
+        value: org.hibernate.dialect.PostgreSQLDialect
+      - key: DB_URL
+        fromDatabase:
+          name: healthcare-db
+          property: connectionString
+      - key: DB_USERNAME
+        fromDatabase:
+          name: healthcare-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: healthcare-db
+          property: password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: APP_SECURITY_ENABLED
+        value: "true"
+      - key: CORS_ALLOWED_ORIGINS
+        value: "http://localhost:5173"
+      - key: RAZORPAY_MODE
+        value: simulated
+      - key: TWILIO_MODE
+        value: simulated
+      - key: SEED_DB
+        value: "true"
+
+databases:
+  - name: healthcare-db
+    plan: free
+    region: oregon
+    databaseName: healthcare_system
+    user: healthcare_user
