@@ -82,7 +82,10 @@ const PaymentModal = ({ isOpen, onClose, onSuccess, doctorName = "Dr. Expert", c
         <div className="bg-slate-900 px-6 py-4 flex items-center justify-between text-white border-b border-slate-800">
           <div className="flex items-center gap-2.5">
             <div className="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse" />
-            <span className="text-xs font-bold tracking-widest text-slate-400 uppercase">Razorpay Secure Checkout</span>
+            <span className="text-xs font-bold tracking-widest text-slate-400 uppercase">Payment Checkout</span>
+            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              Demo mode
+            </span>
           </div>
           <button onClick={onClose} disabled={isProcessing && step === 'paying'} className="text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-30">
             <X size={18} />

@@ -47,10 +47,15 @@ const CloudinaryUploader = ({ onUploadSuccess }) => {
 
   return (
     <div className="bg-white dark:bg-[#0c0c0c] rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
-      <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1 flex items-center gap-1.5">
-        <UploadCloud size={16} className="text-blue-600 dark:text-blue-500" />
-        <span>Secure Cloudinary Upload</span>
-      </h3>
+      <div className="flex items-center justify-between mb-1">
+        <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+          <UploadCloud size={16} className="text-blue-600 dark:text-blue-500" />
+          <span>Medical Document Upload</span>
+        </h3>
+        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-300 dark:border-amber-800">
+          Demo mode
+        </span>
+      </div>
       <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
         Attach medical files, reports, or identity documents securely
       </p>
