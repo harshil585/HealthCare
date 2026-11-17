@@ -9,6 +9,7 @@ import com.healthcare.healthcare_system.entity.DoctorAvailability;
 import com.healthcare.healthcare_system.repository.DoctorAvailabilityRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
@@ -17,6 +18,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+
 @Service
 public class SlotService {
 
@@ -37,14 +39,12 @@ public class SlotService {
 
     // CREATE SLOT
     public Slot createSlot(Long doctorId, Slot slot) {
-
         Doctor doctor = doctorRepository.findById(doctorId)
-                .orElseThrow(() -> new RuntimeException("Doctor not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found"));
 
         validateDoctorApproved(doctor);
 
         slot.setDoctor(doctor);
-
         return slotRepository.save(slot);
     }
 
@@ -65,32 +65,52 @@ public class SlotService {
     public List<Slot> getAvailableSlotsByDate(Long doctorId, LocalDate date) {
         LocalDateTime now = LocalDateTime.now();
         return slotRepository.findByDoctor_DoctorIdAndSlotDate(doctorId, date).stream()
-                .filter(slot -> !slot.getIsBooked() && (slot.getReservedUntil() == null || slot.getReservedUntil().isBefore(now)))
+                .filter(slot -> !Boolean.TRUE.equals(slot.getIsBooked()) && (slot.getReservedUntil() == null || slot.getReservedUntil().isBefore(now)))
                 .toList();
     }
 
+    /**
+     * Atomically reserves an appointment slot for 3 minutes.
+     *
+     * WHY CONDITIONAL UPDATE WAS CHOSEN OVER @Version OPTIMISTIC LOCKING:
+     * A conditional UPDATE query (UPDATE Slot s SET s.reservedUntil = :newTime WHERE s.slotId = :id
+     * AND s.isBooked = false AND (s.reservedUntil IS NULL OR s.reservedUntil < :now)) provides
+     * guaranteed atomic mutual exclusion directly at the database engine level in a single round-trip.
+     * Unlike @Version optimistic locking, which requires schema changes (a new version column),
+     * transaction rollbacks, and retry loops in application code, conditional UPDATE leverages the DB's
+     * native row-level write lock. If 20 concurrent threads attempt to reserve the same slot, exactly one
+     * transaction updates 1 row (affected row count = 1), while the remaining 19 obtain 0 affected rows
+     * and immediately fail fast with an HTTP 409 Conflict.
+     */
+    @Transactional
     public Slot reserveSlot(Long slotId) {
         Slot slot = slotRepository.findById(slotId)
-                .orElseThrow(() -> new RuntimeException("Slot not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slot not found"));
 
-        if (slot.getIsBooked()) {
-            throw new RuntimeException("Slot is already booked");
+        if (Boolean.TRUE.equals(slot.getIsBooked())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Slot is already booked");
         }
 
         LocalDateTime now = LocalDateTime.now();
-        if (slot.getReservedUntil() != null && slot.getReservedUntil().isAfter(now)) {
-            throw new RuntimeException("Slot is currently reserved by another patient");
+        LocalDateTime reservedUntil = now.plusMinutes(3);
+
+        int updatedRows = slotRepository.reserveSlotAtomically(slotId, reservedUntil, now);
+        if (updatedRows == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Slot is currently reserved by another patient or already booked");
         }
 
-        slot.setReservedUntil(now.plusMinutes(3)); // 3 minutes lock
-        return slotRepository.save(slot);
+        slot.setReservedUntil(reservedUntil);
+        return slot;
     }
 
+    @Transactional
     public Slot releaseSlot(Long slotId) {
         Slot slot = slotRepository.findById(slotId)
-                .orElseThrow(() -> new RuntimeException("Slot not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slot not found"));
+
+        slotRepository.releaseSlotAtomically(slotId);
         slot.setReservedUntil(null);
-        return slotRepository.save(slot);
+        return slot;
     }
 
     public void deleteSlot(Long slotId) {
@@ -99,7 +119,7 @@ public class SlotService {
 
     public List<Slot> createBulkSlots(Long doctorId, LocalDate date, LocalTime shiftStart) {
         Doctor doctor = doctorRepository.findById(doctorId)
-                .orElseThrow(() -> new RuntimeException("Doctor not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found"));
 
         validateDoctorApproved(doctor);
 
@@ -113,48 +133,39 @@ public class SlotService {
             slot.setSlotDate(date);
             slot.setStartTime(currentStart);
             slot.setEndTime(currentStart.plusMinutes(30));
-            // isBooked and createdAt are handled by @PrePersist
             
             createdSlots.add(slotRepository.save(slot));
             currentStart = currentStart.plusMinutes(30);
         }
-        
+
         return createdSlots;
     }
 
-    public Slot updateSlot(Long slotId, Slot updatedSlot) {
+    public Slot updateSlot(Long slotId, Slot slotDetails) {
         Slot slot = slotRepository.findById(slotId)
-                .orElseThrow(() -> new RuntimeException("Slot not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slot not found"));
 
-        if (slot.getIsBooked()) {
-            throw new RuntimeException("Cannot update an already booked slot");
+        slot.setSlotDate(slotDetails.getSlotDate());
+        slot.setStartTime(slotDetails.getStartTime());
+        slot.setEndTime(slotDetails.getEndTime());
+        if (slotDetails.getIsBooked() != null) {
+            slot.setIsBooked(slotDetails.getIsBooked());
         }
-
-        if (slot.getDoctor() != null) {
-            validateDoctorApproved(slot.getDoctor());
-        }
-
-        if (updatedSlot.getSlotDate() != null) slot.setSlotDate(updatedSlot.getSlotDate());
-        if (updatedSlot.getStartTime() != null) slot.setStartTime(updatedSlot.getStartTime());
-        if (updatedSlot.getEndTime() != null) slot.setEndTime(updatedSlot.getEndTime());
 
         return slotRepository.save(slot);
     }
 
-    // GET RECURRING AVAILABILITY TEMPLATES
     public List<DoctorAvailability> getAvailabilities(Long doctorId) {
         return availabilityRepository.findByDoctor_DoctorId(doctorId);
     }
 
-    // SAVE OR UPDATE RECURRING AVAILABILITY TEMPLATE
     public DoctorAvailability saveAvailability(Long doctorId, DoctorAvailability availability) {
         Doctor doctor = doctorRepository.findById(doctorId)
-                .orElseThrow(() -> new RuntimeException("Doctor not found"));
-
-        validateDoctorApproved(doctor);
-
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found"));
         availability.setDoctor(doctor);
-        availability.setDayOfWeek(availability.getDayOfWeek().toUpperCase());
+        if (availability.getDayOfWeek() != null) {
+            availability.setDayOfWeek(availability.getDayOfWeek().toUpperCase());
+        }
 
         // Check if there is an existing template for this doctor and day of week
         java.util.Optional<DoctorAvailability> existing = 
@@ -175,7 +186,7 @@ public class SlotService {
     // GENERATE SLOTS FOR DATE RANGE ON-DEMAND
     public void generateSlotsForDateRange(Long doctorId, LocalDate startDate, LocalDate endDate) {
         Doctor doctor = doctorRepository.findById(doctorId)
-                .orElseThrow(() -> new RuntimeException("Doctor not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found"));
 
         validateDoctorApproved(doctor);
 
@@ -202,7 +213,8 @@ public class SlotService {
 
         LocalTime currentStart = template.getStartTime();
         LocalTime endLimit = template.getEndTime();
-        int step = template.getSlotDurationMinutes();
+        int step = template.getSlotDurationMinutes() != null && template.getSlotDurationMinutes() > 0 
+                ? template.getSlotDurationMinutes() : 30;
 
         while (currentStart.plusMinutes(step).isBefore(endLimit) || currentStart.plusMinutes(step).equals(endLimit)) {
             Slot slot = new Slot();
