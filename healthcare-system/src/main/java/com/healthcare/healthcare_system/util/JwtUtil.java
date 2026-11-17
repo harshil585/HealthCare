@@ -1,6 +1,8 @@
 package com.healthcare.healthcare_system.util;
 
 import io.jsonwebtoken.*;
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
@@ -11,8 +13,21 @@ import java.util.Map;
 @Component
 public class JwtUtil {
 
-    private final String secret = "healthcare_secret_key_2024_very_long_and_secure";
-    private final long expirationMs = 1000L * 60 * 60 * 24; // 24 hours
+    @Value("${jwt.secret:}")
+    private String secret;
+
+    @Value("${jwt.expiration-ms:86400000}")
+    private long expirationMs;
+
+    @PostConstruct
+    public void validateSecret() {
+        if (secret == null || secret.trim().length() < 32) {
+            throw new IllegalStateException(
+                "CRITICAL SECURITY CONFIGURATION ERROR: JWT secret key (configured via JWT_SECRET or jwt.secret) " +
+                "is missing or shorter than 32 characters. Application startup aborted."
+            );
+        }
+    }
 
     // Generate token with email + role as claims
     public String generateToken(String email, String role) {

@@ -54,6 +54,9 @@ public class DatabaseSeeder implements CommandLineRunner {
     @PersistenceContext
     private EntityManager entityManager;
 
+    @org.springframework.beans.factory.annotation.Value("${app.seed.enabled:true}")
+    private boolean seedEnabled;
+
     private int getEnvInt(String key, int defaultValue) {
         String val = System.getenv(key);
         if (val != null) {
@@ -69,15 +72,11 @@ public class DatabaseSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) throws Exception {
-        // Schema migration: ensure TEXT columns are wide enough for base64 image data
-        // Uses PostgreSQL-compatible ALTER COLUMN ... TYPE syntax
-        try {
-            System.out.println("=== SCHEMA UPGRADE: Ensuring profile_picture columns are TEXT ===");
-            entityManager.createNativeQuery("ALTER TABLE patients ALTER COLUMN profile_picture TYPE TEXT").executeUpdate();
-            entityManager.createNativeQuery("ALTER TABLE doctors ALTER COLUMN profile_picture TYPE TEXT").executeUpdate();
-            System.out.println("=== SCHEMA UPGRADE SUCCESSFUL ===");
-        } catch (Exception e) {
-            System.out.println("=== SCHEMA UPGRADE INFO: " + e.getMessage() + " ===");
+        // Schema definition is managed via @Column(columnDefinition = "TEXT") on entity classes.
+
+        if (!seedEnabled) {
+            System.out.println("=== SEEDING DISABLED via app.seed.enabled=false ===");
+            return;
         }
 
         String seedDbEnv = System.getenv("SEED_DB");

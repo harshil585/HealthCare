@@ -64,7 +64,7 @@ public class AuthService {
     @Autowired
     private NotificationService notificationService;
 
-    @Value("${google.client.id}")
+    @Value("${google.client.id:}")
     private String googleClientId;
 
     // REGISTER
@@ -234,6 +234,11 @@ public class AuthService {
      */
     public AuthResponse googleLogin(GoogleAuthRequest request) {
         logger.info("Processing Google OAuth login request");
+
+        if (googleClientId == null || googleClientId.trim().isEmpty()) {
+            logger.warn("⚠️ Google OAuth 2.0 is not configured on this server (GOOGLE_CLIENT_ID is missing).");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Google Sign-In is not configured on this server");
+        }
 
         if (request.getIdToken() == null || request.getIdToken().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Google ID token is required");

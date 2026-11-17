@@ -16,7 +16,6 @@ import com.twilio.rest.api.v2010.account.Message;
 import com.twilio.type.PhoneNumber;
 
 import java.util.Map;
-
 import java.util.concurrent.CompletableFuture;
 
 @Service
@@ -31,33 +30,41 @@ public class NotificationService {
     @Value("${spring.mail.username:}")
     private String mailUsername;
 
-    @Value("${twilio.mode}")
+    @Value("${twilio.mode:simulated}")
     private String twilioMode;
 
-    @Value("${twilio.account.sid}")
+    @Value("${twilio.account.sid:}")
     private String twilioAccountSid;
 
-    @Value("${twilio.auth.token}")
+    @Value("${twilio.auth.token:}")
     private String twilioAuthToken;
 
-    @Value("${twilio.phone.number}")
+    @Value("${twilio.phone.number:}")
     private String twilioPhoneNumber;
 
     @PostConstruct
     public void initTwilio() {
         if ("real".equalsIgnoreCase(twilioMode)) {
+            if (twilioAccountSid == null || twilioAccountSid.trim().isEmpty() ||
+                twilioAuthToken == null || twilioAuthToken.trim().isEmpty() ||
+                twilioPhoneNumber == null || twilioPhoneNumber.trim().isEmpty()) {
+                logger.warn("⚠️ [TWILIO] Twilio credentials (TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_PHONE_NUMBER) are missing. Falling back to SIMULATED mode.");
+                twilioMode = "simulated";
+                return;
+            }
             try {
                 Twilio.init(twilioAccountSid, twilioAuthToken);
                 logger.info("✅ [TWILIO] SDK initialized successfully in real mode.");
             } catch (Exception e) {
-                logger.error("❌ [TWILIO] Initialization failed: {}", e.getMessage(), e);
+                logger.error("❌ [TWILIO] Initialization failed: {}. Falling back to SIMULATED mode.", e.getMessage());
+                twilioMode = "simulated";
             }
         } else {
             logger.info("ℹ️ [TWILIO] Mode is set to SIMULATED. Real SMS notifications are disabled.");
         }
     }
 
-    // 🔥 TWILIO SMS API INTEGRATION
+    // TWILIO SMS API INTEGRATION
     @Async
     public void sendSmsNotification(String phoneNumber, String message) {
         if ("real".equalsIgnoreCase(twilioMode)) {
@@ -86,7 +93,7 @@ public class NotificationService {
         }
     }
 
-    // 🔥 SENDGRID / RESEND / GMAIL SMTP EMAIL TRANSMISSION
+    // SMTP EMAIL TRANSMISSION
     @Async
     public void sendEmailNotification(String emailAddress, String subject, String bodyContents) {
         logger.info("=================================================");
@@ -94,8 +101,8 @@ public class NotificationService {
         logger.info("📬 Recipient: {}", emailAddress);
         logger.info("🏷️ Subject: {}", subject);
         
-        if (mailSender == null) {
-            logger.warn("⚠️ JavaMailSender is not initialized. Check your spring-boot-starter-mail configurations.");
+        if (mailSender == null || mailUsername == null || mailUsername.trim().isEmpty()) {
+            logger.warn("⚠️ [EMAIL SERVICE] JavaMailSender or MAIL_USERNAME is not configured. Email notification skipped (simulated mode).");
             logger.debug("📄 HTML Body Preview: {}", bodyContents);
             logger.info("=================================================");
             return;
@@ -110,12 +117,7 @@ public class NotificationService {
                 MimeMessage mimeMessage = mailSender.createMimeMessage();
                 MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
                 
-                // 🔥 CRITICAL FIX: Set the sender address explicitly
-                if (mailUsername != null && !mailUsername.isEmpty()) {
-                    helper.setFrom(mailUsername);
-                    logger.debug("📤 From address set to: {}", mailUsername);
-                }
-
+                helper.setFrom(mailUsername);
                 helper.setTo(emailAddress);
                 helper.setSubject(subject);
                 

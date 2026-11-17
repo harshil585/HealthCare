@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 function Test-Api {
     param(
@@ -44,10 +44,11 @@ $specBody = @{
 Test-Api -Name "Create Specialization" -Method "POST" -Uri "http://localhost:8080/specialization" -Body $specBody
 
 # 3. Add Doctor
+$docPassword = if ($env:TEST_DOCTOR_PASSWORD) { $env:TEST_DOCTOR_PASSWORD } else { "TestDocPass!2026" }
 $docBody = @{
     name = "Dr. Strange"
     email = "doctor1@hospital.com"
-    password = "password123"
+    password = $docPassword
     phone = "555-000-1111"
     specializationId = 1
     hospitalId = 1
@@ -66,10 +67,11 @@ $today = (Get-Date).ToString("yyyy-MM-dd")
 Test-Api -Name "Generate Bulk Slots" -Method "POST" -Uri "http://localhost:8080/slot/batch?doctorId=1&date=$today&shiftStart=09:00:00"
 
 # 6. Patient Register
+$patPassword = if ($env:TEST_PATIENT_PASSWORD) { $env:TEST_PATIENT_PASSWORD } else { "TestPatientPass!2026" }
 $patBody = @{
     name = "Bruce Wayne"
     email = "bruce@patient.com"
-    password = "batman"
+    password = $patPassword
     phone = "1231231234"
     age = "35"
     gender = "MALE"

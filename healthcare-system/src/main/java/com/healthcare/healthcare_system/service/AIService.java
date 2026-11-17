@@ -1,8 +1,9 @@
 package com.healthcare.healthcare_system.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -10,16 +11,32 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.annotation.PostConstruct;
 import java.util.HashMap;
 import java.util.Map;
 
 @Service
 public class AIService {
 
-    @Value("${gemini.api.key:mock_key}")
+    private static final Logger logger = LoggerFactory.getLogger(AIService.class);
+
+    @Value("${gemini.api.key:}")
     private String apiKey;
 
     private RestTemplate restTemplate;
+
+    @PostConstruct
+    public void init() {
+        if (apiKey == null || apiKey.trim().isEmpty() || "mock_key".equalsIgnoreCase(apiKey.trim())) {
+            logger.warn("⚠️ [GEMINI AI] Gemini API key (GEMINI_API_KEY) is not configured. Running AI assistant in simulated heuristic fallback mode.");
+        } else {
+            logger.info("✅ [GEMINI AI] Gemini API key configured. Live AI integration enabled.");
+        }
+    }
+
+    private boolean isApiKeyConfigured() {
+        return apiKey != null && !apiKey.trim().isEmpty() && !"mock_key".equalsIgnoreCase(apiKey.trim()) && !"mock_api_key".equalsIgnoreCase(apiKey.trim());
+    }
 
     private RestTemplate getRestTemplate() {
         if (restTemplate == null) {
@@ -32,7 +49,7 @@ public class AIService {
      * Analyzes patient symptoms to recommend a specialization, urgency level, and tailored advice.
      */
     public Map<String, Object> analyzeSymptoms(String symptoms) {
-        if (apiKey != null && !apiKey.trim().isEmpty() && !apiKey.equals("mock_key") && !apiKey.equals("mock_api_key")) {
+        if (isApiKeyConfigured()) {
             try {
                 RestTemplate rest = getRestTemplate();
                 String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + apiKey;
@@ -80,12 +97,12 @@ public class AIService {
                     }
                 }
             } catch (Exception e) {
-                System.err.println("Gemini API call failed, falling back to heuristic engine: " + e.getMessage());
+                logger.warn("⚠️ [GEMINI AI] Gemini API call failed: {}. Falling back to heuristic engine.", e.getMessage());
             }
         }
 
         Map<String, Object> response = new HashMap<>();
-        String lower = symptoms.toLowerCase();
+        String lower = symptoms != null ? symptoms.toLowerCase() : "";
         
         String specialization = "General Physician";
         String advice = "Please take it easy, rest well, and stay hydrated. I recommend checking in with a general physician soon so they can examine you and ensure you're okay.";
@@ -131,7 +148,7 @@ public class AIService {
      * Generates a personalized medical summary report for a given consultation session.
      */
     public String generateAppointmentSummary(String doctorName, String patientName, String specialization) {
-        if (apiKey != null && !apiKey.trim().isEmpty() && !apiKey.equals("mock_key") && !apiKey.equals("mock_api_key")) {
+        if (isApiKeyConfigured()) {
             try {
                 RestTemplate rest = getRestTemplate();
                 String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + apiKey;
@@ -161,11 +178,10 @@ public class AIService {
                     }
                 }
             } catch (Exception e) {
-                System.err.println("Gemini API summary call failed, falling back: " + e.getMessage());
+                logger.warn("⚠️ [GEMINI AI] Gemini summary call failed: {}. Falling back to default summary.", e.getMessage());
             }
         }
         return "Patient " + patientName + " consulted with " + doctorName + " (" + specialization + "). "
              + "Session concluded successfully. Standard follow-up and monitoring recommended.";
     }
 }
-
