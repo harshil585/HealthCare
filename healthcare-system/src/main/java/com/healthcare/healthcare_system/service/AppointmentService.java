@@ -5,8 +5,12 @@ import com.healthcare.healthcare_system.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.time.LocalDate;
@@ -34,26 +38,72 @@ public class AppointmentService {
     @Autowired
     private InAppNotificationService inAppNotificationService;
 
-    // 🔥 BOOK APPOINTMENT
+    private void validatePatientOwnership(Patient patient) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            return;
+        }
+
+        boolean isAdmin = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        if (isAdmin) {
+            return;
+        }
+
+        String currentEmail = auth.getName();
+        if (patient.getUser() != null && !currentEmail.equalsIgnoreCase(patient.getUser().getEmail())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied: You cannot view or book for another patient.");
+        }
+    }
+
+    private void validateAppointmentAccess(Appointment appointment, String action) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            return;
+        }
+
+        boolean isAdmin = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        if (isAdmin) {
+            return;
+        }
+
+        String currentEmail = auth.getName();
+        boolean isPatientOwner = appointment.getPatient() != null &&
+                appointment.getPatient().getUser() != null &&
+                currentEmail.equalsIgnoreCase(appointment.getPatient().getUser().getEmail());
+
+        boolean isDoctorOwner = appointment.getDoctor() != null &&
+                appointment.getDoctor().getUser() != null &&
+                currentEmail.equalsIgnoreCase(appointment.getDoctor().getUser().getEmail());
+
+        if (!isPatientOwner && !isDoctorOwner) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied: You do not have permission to " + action + " this appointment.");
+        }
+    }
+
+    // BOOK APPOINTMENT
     @Transactional
     public Appointment bookAppointment(Long patientId, Long doctorId, Long slotId, String symptoms, String medicalHistoryPdf) {
 
         Patient patient = patientRepository.findById(patientId)
-                .orElseThrow(() -> new RuntimeException("Patient not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
+
+        validatePatientOwnership(patient);
 
         Doctor doctor = doctorRepository.findById(doctorId)
-                .orElseThrow(() -> new RuntimeException("Doctor not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found"));
 
         if (doctor.getStatus() != Doctor.Status.APPROVED) {
-            throw new RuntimeException("Doctor is not approved to accept appointments");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Doctor is not approved to accept appointments");
         }
 
         Slot slot = slotRepository.findById(slotId)
-                .orElseThrow(() -> new RuntimeException("Slot not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Slot not found"));
 
         // check slot availability
-        if (slot.getIsBooked()) {
-            throw new RuntimeException("Slot already booked");
+        if (Boolean.TRUE.equals(slot.getIsBooked())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Slot already booked");
         }
 
         // create appointment
@@ -65,7 +115,9 @@ public class AppointmentService {
         appointment.setMedicalHistoryPdf(medicalHistoryPdf);
 
         // Auto-generate Jitsi consultation meeting URL
-        String doctorCleanName = doctor.getUser().getName().replaceAll("[^a-zA-Z0-9]", "-").toLowerCase();
+        String doctorCleanName = doctor.getUser() != null && doctor.getUser().getName() != null
+                ? doctor.getUser().getName().replaceAll("[^a-zA-Z0-9]", "-").toLowerCase()
+                : "dr";
         String meetingUrl = "https://meet.jit.si/healthcareplus-" + doctorCleanName + "-" + slotId;
         appointment.setMeetingUrl(meetingUrl);
 
@@ -73,26 +125,36 @@ public class AppointmentService {
         slot.setIsBooked(true);
         slotRepository.save(slot);
 
-        Appointment savedAppointment = appointmentRepository.save(appointment);
+        Appointment savedAppointment;
+        try {
+            savedAppointment = appointmentRepository.save(appointment);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            logger.warn("Data integrity violation while booking slot {}: {}", slotId, ex.getMessage());
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Slot already booked or conflicting appointment", ex);
+        }
 
         // Dispatch notifications
         try {
             String patientMsg = "Dear " + patient.getName() + ",\n\n" +
-                    "Your appointment with Dr. " + doctor.getUser().getName() + " has been booked successfully!\n\n" +
+                    "Your appointment with Dr. " + (doctor.getUser() != null ? doctor.getUser().getName() : "") + " has been booked successfully!\n\n" +
                     "📅 Date: " + slot.getSlotDate() + "\n" +
                     "⏰ Time: " + slot.getStartTime() + " - " + slot.getEndTime() + "\n" +
                     "💻 Jitsi Video Meeting Link: " + meetingUrl + "\n\n" +
                     "Thank you for choosing HealthCare+.";
-            notificationService.dispatchNotifications(patient.getPhone(), patient.getUser().getEmail(), patientMsg);
-            inAppNotificationService.createNotification(patient.getUser().getUserId(), "Your appointment with Dr. " + doctor.getUser().getName() + " has been booked successfully!");
+            if (patient.getUser() != null) {
+                notificationService.dispatchNotifications(patient.getPhone(), patient.getUser().getEmail(), patientMsg);
+                inAppNotificationService.createNotification(patient.getUser().getUserId(), "Your appointment with Dr. " + (doctor.getUser() != null ? doctor.getUser().getName() : "") + " has been booked successfully!");
+            }
 
-            String doctorMsg = "Dr. " + doctor.getUser().getName() + ",\n\n" +
-                    "A new appointment has been scheduled by " + patient.getName() + ".\n\n" +
-                    "📅 Date: " + slot.getSlotDate() + "\n" +
-                    "⏰ Time: " + slot.getStartTime() + " - " + slot.getEndTime() + "\n" +
-                    "💻 Jitsi Video Meeting Link: " + meetingUrl;
-            notificationService.dispatchNotifications(doctor.getUser().getPhone(), doctor.getUser().getEmail(), doctorMsg);
-            inAppNotificationService.createNotification(doctor.getUser().getUserId(), "A new appointment has been scheduled by " + patient.getName() + " for " + slot.getSlotDate() + ".");
+            if (doctor.getUser() != null) {
+                String doctorMsg = "Dr. " + doctor.getUser().getName() + ",\n\n" +
+                        "A new appointment has been scheduled by " + patient.getName() + ".\n\n" +
+                        "📅 Date: " + slot.getSlotDate() + "\n" +
+                        "⏰ Time: " + slot.getStartTime() + " - " + slot.getEndTime() + "\n" +
+                        "💻 Jitsi Video Meeting Link: " + meetingUrl;
+                notificationService.dispatchNotifications(doctor.getUser().getPhone(), doctor.getUser().getEmail(), doctorMsg);
+                inAppNotificationService.createNotification(doctor.getUser().getUserId(), "A new appointment has been scheduled by " + patient.getName() + " for " + slot.getSlotDate() + ".");
+            }
         } catch (Exception e) {
             logger.error("Could not dispatch booking notifications: {}", e.getMessage(), e);
         }
@@ -100,31 +162,41 @@ public class AppointmentService {
         return savedAppointment;
     }
 
-    // 🔥 CANCEL APPOINTMENT
+    // CANCEL APPOINTMENT
     public Appointment cancelAppointment(Long appointmentId) {
 
         Appointment appointment = appointmentRepository.findById(appointmentId)
-                .orElseThrow(() -> new RuntimeException("Appointment not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+
+        validateAppointmentAccess(appointment, "cancel");
 
         appointment.setStatus(Appointment.Status.CANCELLED);
 
         // free slot
         Slot slot = appointment.getSlot();
-        slot.setIsBooked(false);
-        slotRepository.save(slot);
+        if (slot != null) {
+            slot.setIsBooked(false);
+            slotRepository.save(slot);
+        }
 
         Appointment savedAppointment = appointmentRepository.save(appointment);
 
         // Dispatch cancellation email
         try {
+            String dateStr = slot != null ? String.valueOf(slot.getSlotDate()) : "scheduled date";
+            String timeStr = slot != null ? String.valueOf(slot.getStartTime()) : "";
             String msg = "Appointment Cancellation Alert:\n\n" +
-                    "The appointment scheduled for " + slot.getSlotDate() + " at " + slot.getStartTime() + " has been cancelled.";
-            notificationService.dispatchNotifications(appointment.getPatient().getPhone(), appointment.getPatient().getUser().getEmail(), msg);
-            notificationService.dispatchNotifications(appointment.getDoctor().getUser().getPhone(), appointment.getDoctor().getUser().getEmail(), msg);
-            inAppNotificationService.createNotification(appointment.getPatient().getUser().getUserId(), 
-                "Your appointment with Dr. " + appointment.getDoctor().getUser().getName() + " on " + slot.getSlotDate() + " has been cancelled.");
-            inAppNotificationService.createNotification(appointment.getDoctor().getUser().getUserId(), 
-                "The appointment scheduled by " + appointment.getPatient().getName() + " for " + slot.getSlotDate() + " has been cancelled.");
+                    "The appointment scheduled for " + dateStr + " at " + timeStr + " has been cancelled.";
+            if (appointment.getPatient() != null && appointment.getPatient().getUser() != null) {
+                notificationService.dispatchNotifications(appointment.getPatient().getPhone(), appointment.getPatient().getUser().getEmail(), msg);
+                inAppNotificationService.createNotification(appointment.getPatient().getUser().getUserId(),
+                    "Your appointment on " + dateStr + " has been cancelled.");
+            }
+            if (appointment.getDoctor() != null && appointment.getDoctor().getUser() != null) {
+                notificationService.dispatchNotifications(appointment.getDoctor().getUser().getPhone(), appointment.getDoctor().getUser().getEmail(), msg);
+                inAppNotificationService.createNotification(appointment.getDoctor().getUser().getUserId(),
+                    "The appointment scheduled by " + (appointment.getPatient() != null ? appointment.getPatient().getName() : "patient") + " for " + dateStr + " has been cancelled.");
+            }
         } catch (Exception e) {
             logger.error("Could not dispatch cancellation notifications: {}", e.getMessage(), e);
         }
@@ -132,66 +204,80 @@ public class AppointmentService {
         return savedAppointment;
     }
 
-    // 🔥 VIEW PATIENT APPOINTMENTS
+    // VIEW PATIENT APPOINTMENTS
     public List<Appointment> getPatientAppointments(Long patientId) {
+        Patient patient = patientRepository.findById(patientId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
+
+        validatePatientOwnership(patient);
+
         return appointmentRepository.findByPatient_Id(patientId);
     }
 
-    // 🔥 VIEW DOCTOR APPOINTMENTS
+    // VIEW DOCTOR APPOINTMENTS
     public List<Appointment> getDoctorAppointments(Long doctorId) {
         return appointmentRepository.findByDoctor_DoctorId(doctorId);
     }
 
-    // 🔥 COMPLETE APPOINTMENT
+    // COMPLETE APPOINTMENT
     public Appointment completeAppointment(Long appointmentId) {
         Appointment appointment = appointmentRepository.findById(appointmentId)
-                .orElseThrow(() -> new RuntimeException("Appointment not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+
+        validateAppointmentAccess(appointment, "complete");
 
         if (appointment.getStatus() == Appointment.Status.CANCELLED) {
-            throw new RuntimeException("Cannot complete a cancelled appointment");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot complete a cancelled appointment");
         }
 
         appointment.setStatus(Appointment.Status.COMPLETED);
         
         Appointment savedAppointment = appointmentRepository.save(appointment);
         try {
-            // In-app notifications
-            inAppNotificationService.createNotification(appointment.getPatient().getUser().getUserId(), 
-                "Your appointment with Dr. " + appointment.getDoctor().getUser().getName() + " on " + appointment.getSlot().getSlotDate() + " is complete. Please submit a review!");
-            inAppNotificationService.createNotification(appointment.getDoctor().getUser().getUserId(), 
-                "Appointment with " + appointment.getPatient().getName() + " on " + appointment.getSlot().getSlotDate() + " has been completed.");
+            String dateStr = appointment.getSlot() != null ? String.valueOf(appointment.getSlot().getSlotDate()) : "date";
+            String docName = appointment.getDoctor() != null && appointment.getDoctor().getUser() != null ? appointment.getDoctor().getUser().getName() : "Doctor";
+            String patName = appointment.getPatient() != null ? appointment.getPatient().getName() : "Patient";
 
-            // Email/SMS notifications (previously missing)
-            String patientMsg = "Dear " + appointment.getPatient().getName() + ",\n\n" +
-                    "Your appointment with Dr. " + appointment.getDoctor().getUser().getName() + 
-                    " on " + appointment.getSlot().getSlotDate() + " has been completed.\n\n" +
-                    "We hope your consultation was helpful! Please take a moment to leave a review.\n\n" +
-                    "Thank you for choosing HealthCare+.";
-            notificationService.dispatchNotifications(
-                appointment.getPatient().getPhone(), 
-                appointment.getPatient().getUser().getEmail(), 
-                patientMsg);
+            if (appointment.getPatient() != null && appointment.getPatient().getUser() != null) {
+                inAppNotificationService.createNotification(appointment.getPatient().getUser().getUserId(), 
+                    "Your appointment with Dr. " + docName + " on " + dateStr + " is complete. Please submit a review!");
 
-            String doctorMsg = "Dr. " + appointment.getDoctor().getUser().getName() + ",\n\n" +
-                    "Your appointment with " + appointment.getPatient().getName() + 
-                    " on " + appointment.getSlot().getSlotDate() + " has been marked as completed.\n\n" +
-                    "Thank you for your service!";
-            notificationService.dispatchNotifications(
-                appointment.getDoctor().getUser().getPhone(),
-                appointment.getDoctor().getUser().getEmail(), 
-                doctorMsg);
+                String patientMsg = "Dear " + patName + ",\n\n" +
+                        "Your appointment with Dr. " + docName + 
+                        " on " + dateStr + " has been completed.\n\n" +
+                        "We hope your consultation was helpful! Please take a moment to leave a review.\n\n" +
+                        "Thank you for choosing HealthCare+.";
+                notificationService.dispatchNotifications(
+                    appointment.getPatient().getPhone(), 
+                    appointment.getPatient().getUser().getEmail(), 
+                    patientMsg);
+            }
+
+            if (appointment.getDoctor() != null && appointment.getDoctor().getUser() != null) {
+                inAppNotificationService.createNotification(appointment.getDoctor().getUser().getUserId(), 
+                    "Appointment with " + patName + " on " + dateStr + " has been completed.");
+
+                String doctorMsg = "Dr. " + docName + ",\n\n" +
+                        "Your appointment with " + patName + 
+                        " on " + dateStr + " has been marked as completed.\n\n" +
+                        "Thank you for your service!";
+                notificationService.dispatchNotifications(
+                    appointment.getDoctor().getUser().getPhone(),
+                    appointment.getDoctor().getUser().getEmail(), 
+                    doctorMsg);
+            }
         } catch (Exception e) {
             logger.error("Could not dispatch completion notifications: {}", e.getMessage(), e);
         }
         return savedAppointment;
     }
 
-    // 🔥 GET ALL APPOINTMENTS (Admin)
+    // GET ALL APPOINTMENTS (Admin)
     public List<Appointment> getAllAppointments() {
         return appointmentRepository.findAll();
     }
 
-    // 🔥 GET UPCOMING APPOINTMENTS (Doctor)
+    // GET UPCOMING APPOINTMENTS (Doctor)
     public List<Appointment> getUpcomingAppointments(Long doctorId) {
         return appointmentRepository.findByDoctor_DoctorIdAndStatusAndSlot_SlotDateGreaterThanEqual(
             doctorId, 
@@ -200,26 +286,30 @@ public class AppointmentService {
         );
     }
 
-    // 🔥 RESCHEDULE APPOINTMENT
+    // RESCHEDULE APPOINTMENT
     public Appointment rescheduleAppointment(Long appointmentId, Long newSlotId) {
         Appointment appointment = appointmentRepository.findById(appointmentId)
-                .orElseThrow(() -> new RuntimeException("Appointment not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+
+        validateAppointmentAccess(appointment, "reschedule");
 
         if (appointment.getStatus() != Appointment.Status.BOOKED) {
-            throw new RuntimeException("Only booked appointments can be rescheduled");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only booked appointments can be rescheduled");
         }
 
         Slot newSlot = slotRepository.findById(newSlotId)
-                .orElseThrow(() -> new RuntimeException("New slot not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "New slot not found"));
 
-        if (newSlot.getIsBooked()) {
-            throw new RuntimeException("New slot is already booked");
+        if (Boolean.TRUE.equals(newSlot.getIsBooked())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "New slot is already booked");
         }
 
         // Free old slot
         Slot oldSlot = appointment.getSlot();
-        oldSlot.setIsBooked(false);
-        slotRepository.save(oldSlot);
+        if (oldSlot != null) {
+            oldSlot.setIsBooked(false);
+            slotRepository.save(oldSlot);
+        }
 
         // Book new slot
         newSlot.setIsBooked(true);
@@ -229,30 +319,39 @@ public class AppointmentService {
         appointment.setSlot(newSlot);
         Appointment savedAppointment = appointmentRepository.save(appointment);
 
-        // Dispatch reschedule notifications (previously missing)
+        // Dispatch reschedule notifications
         try {
-            String patientMsg = "Dear " + appointment.getPatient().getName() + ",\n\n" +
-                    "Your appointment with Dr. " + appointment.getDoctor().getUser().getName() + " has been rescheduled.\n\n" +
-                    "📅 Previous: " + oldSlot.getSlotDate() + " at " + oldSlot.getStartTime() + "\n" +
-                    "📅 New: " + newSlot.getSlotDate() + " at " + newSlot.getStartTime() + " - " + newSlot.getEndTime() + "\n\n" +
-                    "Thank you for choosing HealthCare+.";
-            notificationService.dispatchNotifications(
-                appointment.getPatient().getPhone(),
-                appointment.getPatient().getUser().getEmail(), 
-                patientMsg);
-            inAppNotificationService.createNotification(appointment.getPatient().getUser().getUserId(),
-                "Your appointment with Dr. " + appointment.getDoctor().getUser().getName() + " has been rescheduled to " + newSlot.getSlotDate() + " at " + newSlot.getStartTime() + ".");
+            String docName = appointment.getDoctor() != null && appointment.getDoctor().getUser() != null ? appointment.getDoctor().getUser().getName() : "Doctor";
+            String patName = appointment.getPatient() != null ? appointment.getPatient().getName() : "Patient";
+            String prevDate = oldSlot != null ? oldSlot.getSlotDate() + " at " + oldSlot.getStartTime() : "previous date";
+            String newDate = newSlot.getSlotDate() + " at " + newSlot.getStartTime() + " - " + newSlot.getEndTime();
 
-            String doctorMsg = "Dr. " + appointment.getDoctor().getUser().getName() + ",\n\n" +
-                    "An appointment with " + appointment.getPatient().getName() + " has been rescheduled.\n\n" +
-                    "📅 Previous: " + oldSlot.getSlotDate() + " at " + oldSlot.getStartTime() + "\n" +
-                    "📅 New: " + newSlot.getSlotDate() + " at " + newSlot.getStartTime() + " - " + newSlot.getEndTime();
-            notificationService.dispatchNotifications(
-                appointment.getDoctor().getUser().getPhone(),
-                appointment.getDoctor().getUser().getEmail(), 
-                doctorMsg);
-            inAppNotificationService.createNotification(appointment.getDoctor().getUser().getUserId(),
-                "Appointment with " + appointment.getPatient().getName() + " has been rescheduled to " + newSlot.getSlotDate() + " at " + newSlot.getStartTime() + ".");
+            if (appointment.getPatient() != null && appointment.getPatient().getUser() != null) {
+                String patientMsg = "Dear " + patName + ",\n\n" +
+                        "Your appointment with Dr. " + docName + " has been rescheduled.\n\n" +
+                        "📅 Previous: " + prevDate + "\n" +
+                        "📅 New: " + newDate + "\n\n" +
+                        "Thank you for choosing HealthCare+.";
+                notificationService.dispatchNotifications(
+                    appointment.getPatient().getPhone(),
+                    appointment.getPatient().getUser().getEmail(), 
+                    patientMsg);
+                inAppNotificationService.createNotification(appointment.getPatient().getUser().getUserId(),
+                    "Your appointment with Dr. " + docName + " has been rescheduled to " + newSlot.getSlotDate() + " at " + newSlot.getStartTime() + ".");
+            }
+
+            if (appointment.getDoctor() != null && appointment.getDoctor().getUser() != null) {
+                String doctorMsg = "Dr. " + docName + ",\n\n" +
+                        "An appointment with " + patName + " has been rescheduled.\n\n" +
+                        "📅 Previous: " + prevDate + "\n" +
+                        "📅 New: " + newDate;
+                notificationService.dispatchNotifications(
+                    appointment.getDoctor().getUser().getPhone(),
+                    appointment.getDoctor().getUser().getEmail(), 
+                    doctorMsg);
+                inAppNotificationService.createNotification(appointment.getDoctor().getUser().getUserId(),
+                    "Appointment with " + patName + " has been rescheduled to " + newSlot.getSlotDate() + " at " + newSlot.getStartTime() + ".");
+            }
         } catch (Exception e) {
             logger.error("Could not dispatch reschedule notifications: {}", e.getMessage(), e);
         }
@@ -260,18 +359,20 @@ public class AppointmentService {
         return savedAppointment;
     }
 
-    // 🔥 UPDATE MEETING URL (Video Consultation)
+    // UPDATE MEETING URL (Video Consultation)
     public Appointment updateMeetingUrl(Long appointmentId, String meetingUrl) {
         Appointment appointment = appointmentRepository.findById(appointmentId)
-                .orElseThrow(() -> new RuntimeException("Appointment not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+        validateAppointmentAccess(appointment, "update meeting");
         appointment.setMeetingUrl(meetingUrl);
         return appointmentRepository.save(appointment);
     }
 
-    // 🔥 UPDATE SUMMARY (AI Generated)
+    // UPDATE SUMMARY (AI Generated)
     public Appointment updateSummary(Long appointmentId, String summary) {
         Appointment appointment = appointmentRepository.findById(appointmentId)
-                .orElseThrow(() -> new RuntimeException("Appointment not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+        validateAppointmentAccess(appointment, "update summary");
         appointment.setSummary(summary);
         return appointmentRepository.save(appointment);
     }

@@ -1,14 +1,16 @@
 package com.healthcare.healthcare_system.util;
 
-import io.jsonwebtoken.*;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
 
 @Component
 public class JwtUtil {
@@ -19,6 +21,8 @@ public class JwtUtil {
     @Value("${jwt.expiration-ms:86400000}")
     private long expirationMs;
 
+    private SecretKey signingKey;
+
     @PostConstruct
     public void validateSecret() {
         if (secret == null || secret.trim().length() < 32) {
@@ -27,19 +31,20 @@ public class JwtUtil {
                 "is missing or shorter than 32 characters. Application startup aborted."
             );
         }
+        this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
-    // Generate token with email + role as claims
+    // Generate token with email + role as claims using JJWT 0.12.x fluent API
     public String generateToken(String email, String role) {
-        Map<String, Object> claims = new HashMap<>();
-        claims.put("role", role);
+        Date now = new Date();
+        Date expiryDate = new Date(now.getTime() + expirationMs);
 
         return Jwts.builder()
-                .setClaims(claims)
-                .setSubject(email)
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + expirationMs))
-                .signWith(SignatureAlgorithm.HS256, secret)
+                .subject(email)
+                .claim("role", role)
+                .issuedAt(now)
+                .expiration(expiryDate)
+                .signWith(signingKey)
                 .compact();
     }
 
@@ -48,14 +53,15 @@ public class JwtUtil {
     }
 
     public String extractRole(String token) {
-        return (String) extractClaims(token).get("role");
+        return extractClaims(token).get("role", String.class);
     }
 
     public Claims extractClaims(String token) {
         return Jwts.parser()
-                .setSigningKey(secret)
-                .parseClaimsJws(token)
-                .getBody();
+                .verifyWith(signingKey)
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
     }
 
     public boolean isTokenExpired(String token) {
@@ -64,6 +70,6 @@ public class JwtUtil {
 
     public boolean validateToken(String token, UserDetails userDetails) {
         final String email = extractEmail(token);
-        return email.equals(userDetails.getUsername()) && !isTokenExpired(token);
+        return email != null && email.equals(userDetails.getUsername()) && !isTokenExpired(token);
     }
 }

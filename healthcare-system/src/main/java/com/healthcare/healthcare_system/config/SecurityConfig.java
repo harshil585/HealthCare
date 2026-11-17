@@ -5,17 +5,32 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.Arrays;
+import java.util.List;
 
 @Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
-    @Value("${app.security.enabled:false}")
+    @Value("${app.security.enabled:true}")
     private boolean securityEnabled;
+
+    @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000}")
+    private String[] allowedOrigins;
 
     @Autowired
     private JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -23,27 +38,74 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-            .csrf(csrf -> csrf.disable());
-            
-        if (securityEnabled) {
-            http.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/auth/**").permitAll()
-                .requestMatchers("/integration/**").permitAll()
-                .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                .requestMatchers("/admin/**", "/hospital/**", "/specialization/**").hasRole("ADMIN")
-                .requestMatchers("/doctor/**").hasAnyRole("DOCTOR", "ADMIN")
-                .requestMatchers("/patient/**").hasAnyRole("PATIENT", "ADMIN")
-                .anyRequest().authenticated()
-            );
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .csrf(csrf -> csrf.disable())
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+
+        if (!securityEnabled) {
+            // Development-only override: when app.security.enabled=false (e.g. dev profile)
+            http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
         } else {
             http.authorizeHttpRequests(auth -> auth
-                .anyRequest().permitAll()
+                // 1. Public Authentication Endpoints
+                .requestMatchers("/auth/**").permitAll()
+
+                // 2. Public Read Endpoints (GET doctors, hospitals, specializations)
+                .requestMatchers(HttpMethod.GET, "/doctor", "/doctor/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/hospital", "/hospital/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/specialization", "/specialization/**").permitAll()
+
+                // 3. Public Health & Swagger/OpenAPI Documentation
+                .requestMatchers("/health", "/actuator/health").permitAll()
+                .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-resources/**").permitAll()
+
+                // 4. Admin Only: Doctor approval/rejection, verification, hospital/specialization CRUD, debug endpoints
+                .requestMatchers("/admin/**").hasRole("ADMIN")
+                .requestMatchers("/debug/**", "/test").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/doctor/*/approve", "/doctor/*/reject").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/hospital/**", "/specialization/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/hospital/**", "/specialization/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/hospital/**", "/specialization/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/appointment").hasRole("ADMIN")
+
+                // 5. Doctor Role: Availability and slot management
+                .requestMatchers(HttpMethod.POST, "/slot", "/slot/batch", "/slot/availability/**").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/slot/**").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/slot/**").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/slot/availability/**").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/appointment/doctor/*/upcoming").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/appointment/*/complete").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/appointment/*/summary").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/appointment/*/meeting").hasAnyRole("DOCTOR", "ADMIN")
+
+                // 6. Patient Role: Booking & slot reservation
+                .requestMatchers(HttpMethod.POST, "/appointment/book").hasAnyRole("PATIENT", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/slot/*/reserve", "/slot/*/release").hasAnyRole("PATIENT", "ADMIN")
+
+                // 7. All other endpoints require a valid authenticated JWT
+                .anyRequest().authenticated()
             );
         }
 
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration configuration = new CorsConfiguration();
+        List<String> origins = allowedOrigins != null && allowedOrigins.length > 0
+                ? Arrays.asList(allowedOrigins)
+                : List.of("http://localhost:5173", "http://localhost:3000");
+        configuration.setAllowedOrigins(origins);
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
+        configuration.setAllowedHeaders(List.of("*"));
+        configuration.setAllowCredentials(true);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
     }
 
     @Bean

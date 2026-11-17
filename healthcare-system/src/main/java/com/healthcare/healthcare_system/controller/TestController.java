@@ -1,12 +1,10 @@
 package com.healthcare.healthcare_system.controller;
 
-import com.healthcare.healthcare_system.entity.User;
-import com.healthcare.healthcare_system.entity.Patient;
-import com.healthcare.healthcare_system.entity.Doctor;
 import com.healthcare.healthcare_system.repository.UserRepository;
 import com.healthcare.healthcare_system.repository.PatientRepository;
 import com.healthcare.healthcare_system.repository.DoctorRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.HashMap;
@@ -14,6 +12,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
+@PreAuthorize("hasRole('ADMIN')")
 public class TestController {
 
     @Autowired
