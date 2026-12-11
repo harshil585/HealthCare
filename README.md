@@ -95,7 +95,7 @@ Health_Care/
 - **Local / Production**: Configured via `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DRIVER`, and `DB_DIALECT` in `healthcare-system/src/main/resources/application.properties` (defaults to MySQL `jdbc:mysql://localhost:3306/healthcare_system`; supports PostgreSQL via `org.postgresql.Driver` and `org.hibernate.dialect.PostgreSQLDialect`). Schema updates run via `spring.jpa.hibernate.ddl-auto=update`.
 - **Automated Tests**: Configured in `healthcare-system/src/test/resources/application.properties` to use an isolated **H2 in-memory database** (`jdbc:h2:mem:healthcare_test;MODE=MySQL`) with `ddl-auto=create-drop`, requiring no external MySQL/PostgreSQL credentials.
 
-### Core JPA Entities (10 Tables)
+### Core JPA Entities (11 Tables)
 1. **`Users` (`User`)**: `user_id` (PK), `name`, `email` (unique), `password` (`WRITE_ONLY` in JSON), `phone`, `role` (`ADMIN`, `DOCTOR`, `PATIENT`), `is_active`, `google_id` (`@JsonIgnore`), `auth_provider`, `profile_picture`, `created_at`.
 2. **`Patients` (`Patient`)**: `id` (PK), `name`, `phone`, `age`, `gender` (`MALE`, `FEMALE`, `OTHER`), `profile_picture`, `user_id` (FK -> `Users`).
 3. **`Doctors` (`Doctor`)**: `doctor_id` (PK), `user_id` (`@OneToOne` -> `Users`), `specialization_id` (`@ManyToOne` -> `Specializations`), `hospital_id` (`@ManyToOne` -> `Hospitals`), `experience_years`, `license_number`, `document_url`, `biography`, `consultation_fee`, `languages`, `qualification`, `gender`, `profile_picture`, `status` (`PENDING`, `APPROVED`, `REJECTED`), `is_active`, `average_rating`, `review_count`.
@@ -105,7 +105,8 @@ Health_Care/
 7. **`doctor_blocked_dates` (`DoctorBlockedDate`)**: `id` (PK), `doctor_id` (FK), `blocked_date`, `reason` (unique per `(doctor_id, blocked_date)`).
 8. **`slots` (`Slot`)**: `slot_id` (PK), `doctor_id` (FK), `slot_date`, `start_time`, `end_time`, `is_booked`, `reserved_until`, `reserved_by_email`, `created_at` (unique constraint on `(doctor_id, slot_date, start_time)`).
 9. **`Appointments` (`Appointment`)**: `appointment_id` (PK), `patient_id` (FK), `doctor_id` (FK), `slot_id` (`@ManyToOne` -> `slots.slot_id` so cancelled slots can be re-booked), `status` (`BOOKED`, `CANCELLED`, `COMPLETED`, `NO_SHOW`), `symptoms`, `summary`, `meeting_url`, `medical_history_pdf`, `created_at`.
-10. **`Reviews` (`Review`)** & **`in_app_notifications` (`InAppNotification`)**: Patient ratings linked to doctors and persisted per-user read/unread notifications.
+10. **`Reviews` (`Review`)**: `review_id` (PK), `patient_id` (FK), `doctor_id` (FK), `rating`, `review_text`, `created_at`.
+11. **`in_app_notifications` (`InAppNotification`)**: `notification_id` (PK), `user_id` (FK -> `Users`), `message`, `is_read`, `created_at`.
 
 ### Concurrent Slot Reservation Mechanism
 1. Clicking a slot triggers `POST /slot/{id}/reserve`. `SlotService.reserveSlot` verifies the slot is unbooked, the doctor is `APPROVED` and active, and the slot is in the future, then executes an atomic conditional JPA update (`SlotRepository.reserveSlotAtomicallyForUser`) setting `reserved_until = now + 3 minutes` and `reserved_by_email` to the caller's email only if `is_booked = false` and no active reservation by another user exists.
