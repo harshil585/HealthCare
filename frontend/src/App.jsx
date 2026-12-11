@@ -14,6 +14,8 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import ManageHospitals from './pages/admin/ManageHospitals';
 import ManageSpecializations from './pages/admin/ManageSpecializations';
 import VerifyDoctors from './pages/admin/VerifyDoctors';
+import ManagePatients from './pages/admin/ManagePatients';
+import ManageAppointments from './pages/admin/ManageAppointments';
 
 // Doctor Pages
 import DoctorDashboard from './pages/doctor/DoctorDashboard';
@@ -53,6 +55,8 @@ function App() {
                   <Route path="/admin/hospitals" element={<ManageHospitals />} />
                   <Route path="/admin/specializations" element={<ManageSpecializations />} />
                   <Route path="/admin/verify-doctors" element={<VerifyDoctors />} />
+                  <Route path="/admin/patients" element={<ManagePatients />} />
+                  <Route path="/admin/appointments" element={<ManageAppointments />} />
                 </Route>
               </Route>
 

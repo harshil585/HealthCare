@@ -1,88 +1,77 @@
 package com.healthcare.healthcare_system.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class PaymentService {
 
+    private static final Logger logger = LoggerFactory.getLogger(PaymentService.class);
+
     @Value("${razorpay.mode:simulated}")
     private String razorpayMode;
 
-    @Value("${razorpay.key.id:mock_key}")
+    @Value("${razorpay.key.id:}")
     private String keyId;
 
-    @Value("${razorpay.key.secret:mock_secret}")
+    @Value("${razorpay.key.secret:}")
     private String keySecret;
 
-    // 🔥 CREATE RAZORPAY ORDER ABSTRACTION
     public Map<String, Object> createOrder(Double amount, String currency) {
-        // Generate simulated dynamic Razorpay transaction ID
         String orderId = "order_rzp_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
-        
-        System.out.println("=================================================");
-        System.out.println("💳 [RAZORPAY PAYMENT GATEWAY] Creating Order");
-        System.out.println("🆔 Order ID: " + orderId);
-        System.out.println("💰 Amount: " + amount + " " + currency);
-        System.out.println("=================================================");
+        logger.info("[RAZORPAY] Creating order {} ({} {}) [mode={}]", orderId, amount, currency, razorpayMode);
 
         return Map.of(
             "orderId", orderId,
             "amount", amount,
             "currency", currency != null ? currency : "INR",
             "status", "created",
-            "gateway", "Razorpay"
+            "gateway", "Razorpay",
+            "mode", razorpayMode
         );
     }
 
-    // 🔥 VERIFY RAZORPAY PAYMENT SIGNATURE
     public Map<String, Object> verifyPayment(String orderId, String paymentId, String signature) {
-        boolean isValid = paymentId != null && paymentId.startsWith("pay_");
-        
-        System.out.println("=================================================");
-        System.out.println("🔐 [RAZORPAY GATEWAY] Verifying Secure Signature");
-        System.out.println("🆔 Order ID: " + orderId);
-        System.out.println("💳 Payment ID: " + paymentId);
-        System.out.println("📜 Validated: " + (isValid ? "SUCCESS" : "FAILED"));
-        System.out.println("=================================================");
+        boolean isValid;
+        if ("real".equalsIgnoreCase(razorpayMode)) {
+            isValid = orderId != null && paymentId != null && signature != null
+                    && keySecret != null && !keySecret.isBlank()
+                    && verifyHmacSha256(orderId + "|" + paymentId, signature, keySecret);
+        } else {
+            isValid = paymentId != null && paymentId.startsWith("pay_");
+        }
 
         return Map.of(
             "verified", isValid,
             "paymentId", paymentId != null ? paymentId : "N/A",
             "status", isValid ? "SUCCESS" : "FAILURE",
+            "mode", razorpayMode,
             "timestamp", System.currentTimeMillis()
         );
     }
 
-    // 🔥 WEBHOOK EVENT PROCESSING
     public Map<String, Object> processWebhook(Map<String, Object> webhookPayload, String signature) {
-        System.out.println("=================================================");
-        System.out.println("🔔 [RAZORPAY WEBHOOK] Received Event Notification");
-        System.out.println("⚙️ Operating Mode: " + razorpayMode.toUpperCase());
-        System.out.println("✍️ Received Signature: " + (signature != null ? signature : "NONE"));
-        
         String event = (String) webhookPayload.getOrDefault("event", "payment.captured");
-        System.out.println("📢 Webhook Event Type: " + event);
-
         boolean signatureValid = true;
         if ("real".equalsIgnoreCase(razorpayMode)) {
-            if (signature == null || signature.trim().isEmpty() || "mock_secret".equals(keySecret)) {
-                System.out.println("⚠️ Warning: Mode is REAL but signature is empty or secret key is default.");
+            if (signature == null || signature.trim().isEmpty() || keySecret == null || keySecret.trim().isEmpty()) {
+                logger.warn("[RAZORPAY WEBHOOK] Mode is REAL but signature or keySecret is missing.");
                 signatureValid = false;
             } else {
-                // In production, verify using HmacSHA256 signature algorithm
-                System.out.println("🔐 Securely verified signature using configured keySecret.");
-                signatureValid = true;
+                String payloadStr = String.valueOf(webhookPayload);
+                signatureValid = verifyHmacSha256(payloadStr, signature, keySecret);
             }
-        } else {
-            System.out.println("ℹ️ Bypassing signature verification (Simulated Mode active).");
         }
-
-        System.out.println("✅ Status: " + (signatureValid ? "PROCESSED" : "FAILED_VERIFICATION"));
-        System.out.println("=================================================");
 
         return Map.of(
             "status", signatureValid ? "processed" : "ignored",
@@ -91,5 +80,21 @@ public class PaymentService {
             "signatureValid", signatureValid,
             "timestamp", System.currentTimeMillis()
         );
+    }
+
+    private boolean verifyHmacSha256(String data, String expectedSignature, String secret) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] rawHmac = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            String computed = HexFormat.of().formatHex(rawHmac);
+            return MessageDigest.isEqual(
+                    computed.getBytes(StandardCharsets.UTF_8),
+                    expectedSignature.getBytes(StandardCharsets.UTF_8)
+            );
+        } catch (Exception e) {
+            logger.error("HMAC verification error: {}", e.getMessage());
+            return false;
+        }
     }
 }

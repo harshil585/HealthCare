@@ -1,5 +1,3 @@
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import { 
   Calendar, 
   UserCheck, 
@@ -11,17 +9,12 @@ import {
   Video,
   Quote as QuoteIcon
 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import './LandingPage.css';
 
 const LandingPage = () => {
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 50);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  const MotionDiv = motion.div;
 
   const quotes = [
     {
@@ -86,7 +79,7 @@ const LandingPage = () => {
       {/* 1. Hero Section */}
       <section className="hero">
         <div className="container hero-container">
-          <motion.div 
+          <MotionDiv 
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8 }}
@@ -100,9 +93,9 @@ const LandingPage = () => {
               <Link to="/register" className="btn btn-premium">Get Started</Link>
               <Link to="/login" className="btn btn-outline">Sign In</Link>
             </div>
-          </motion.div>
+          </MotionDiv>
 
-          <motion.div 
+          <MotionDiv 
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 1, delay: 0.2 }}
@@ -114,7 +107,7 @@ const LandingPage = () => {
               className="hero-illustration"
             />
             <div className="soft-glow"></div>
-          </motion.div>
+          </MotionDiv>
         </div>
       </section>
 
@@ -126,7 +119,7 @@ const LandingPage = () => {
           </div>
           <div className="quote-grid">
             {quotes.map((q, idx) => (
-              <motion.div 
+              <MotionDiv 
                 key={idx}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -136,7 +129,7 @@ const LandingPage = () => {
               >
                 <p className="quote-text">{q.text}</p>
                 <p className="quote-author">— {q.author}</p>
-              </motion.div>
+              </MotionDiv>
             ))}
           </div>
         </div>
@@ -152,7 +145,7 @@ const LandingPage = () => {
           
           <div className="features-grid">
             {features.map((f, idx) => (
-              <motion.div 
+              <MotionDiv 
                 key={idx}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -165,7 +158,7 @@ const LandingPage = () => {
                 </div>
                 <h3 className="feature-title">{f.title}</h3>
                 <p className="feature-desc">{f.desc}</p>
-              </motion.div>
+              </MotionDiv>
             ))}
           </div>
         </div>

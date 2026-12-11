@@ -1,21 +1,24 @@
 import { useState } from 'react';
-import { ChevronRight, Filter, Search, Star, MapPin, Activity, Stethoscope } from 'lucide-react';
+import { ChevronRight, Search, Star, MapPin, Activity, Stethoscope } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useTheme } from '../../context/ThemeContext';
 import { useData } from '../../context/DataContext';
 import FloatingMedicalBg from '../../components/patient/dashboard/FloatingMedicalBg';
 
-const FadeUp = ({ children, delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
-  >
-    {children}
-  </motion.div>
-);
+const FadeUp = ({ children, delay = 0 }) => {
+  const MotionDiv = motion.div;
+  return (
+    <MotionDiv
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </MotionDiv>
+  );
+};
 
 const SectionTitle = ({ text, muted }) => (
   <div className="mb-12 text-center">
@@ -151,7 +154,7 @@ const SearchDoctors = () => {
                       <s.icon size={24} />
                     </div>
                     <p style={{ fontSize: 44, fontWeight: 900, letterSpacing: "-0.05em", marginBottom: 8 }}>{s.val}</p>
-                    <p style={{ fontSize: 13, fontWeight: 800, color: muted, uppercase: true }}>{s.label}</p>
+                    <p style={{ fontSize: 13, fontWeight: 800, color: muted, textTransform: 'uppercase' }}>{s.label}</p>
                   </div>
                 ))}
               </div>

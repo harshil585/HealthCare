@@ -1,26 +1,28 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { 
-  CalendarCheck, Clock, MapPin, XCircle, ChevronRight, 
-  Filter, Search, Calendar, Video, Activity,
+  Clock, ChevronRight, 
+  Search, Calendar, Activity,
   CheckCircle2, AlertCircle, RefreshCw, Star
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
-import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
-import { cancelAppointment, addReview } from '../../services/api';
+import { cancelAppointment, addReview, getAvailableSlots, rescheduleAppointment } from '../../services/api';
 import FloatingMedicalBg from '../../components/patient/dashboard/FloatingMedicalBg';
 
-const FadeUp = ({ children, delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
-  >
-    {children}
-  </motion.div>
-);
+const FadeUp = ({ children, delay = 0 }) => {
+  const MotionDiv = motion.div;
+  return (
+    <MotionDiv
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </MotionDiv>
+  );
+};
 
 const SectionTitle = ({ text, muted }) => (
   <div className="mb-12 text-center">
@@ -34,7 +36,6 @@ const SectionTitle = ({ text, muted }) => (
 const MyAppointments = () => {
   const [activeTab, setActiveTab] = useState('Active');
   const { theme } = useTheme();
-  const { user } = useAuth();
   const { appointments, loading, invalidate, patient } = useData();
   const dark = theme === 'dark';
 
@@ -44,6 +45,14 @@ const MyAppointments = () => {
   const [reviewText, setReviewText] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewSuccess, setReviewSuccess] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [reportAppt, setReportAppt] = useState(null);
+  const [rescheduleAppt, setRescheduleAppt] = useState(null);
+  const [rescheduleSlots, setRescheduleSlots] = useState([]);
+  const [loadingRescheduleSlots, setLoadingRescheduleSlots] = useState(false);
+  const [selectedNewSlotId, setSelectedNewSlotId] = useState(null);
+  const [rescheduling, setRescheduling] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const mappedAppts = (appointments || []).map(a => ({
@@ -69,11 +78,44 @@ const MyAppointments = () => {
   });
 
   const handleCancel = async (id) => {
+    setActionError('');
     try {
       await cancelAppointment(id);
       await invalidate(); // Refresh all data globally
     } catch (error) {
       console.error("Failed to cancel appointment:", error);
+      setActionError(error.response?.data?.message || 'Failed to cancel appointment.');
+    }
+  };
+
+  const openRescheduleModal = async (app) => {
+    setActionError('');
+    setRescheduleAppt(app);
+    setSelectedNewSlotId(null);
+    setLoadingRescheduleSlots(true);
+    try {
+      const slots = await getAvailableSlots(app.doctorId);
+      setRescheduleSlots(slots || []);
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Failed to load available slots for rescheduling.');
+      setRescheduleSlots([]);
+    } finally {
+      setLoadingRescheduleSlots(false);
+    }
+  };
+
+  const handleConfirmReschedule = async () => {
+    if (!rescheduleAppt || !selectedNewSlotId) return;
+    setRescheduling(true);
+    setActionError('');
+    try {
+      await rescheduleAppointment(rescheduleAppt.id, selectedNewSlotId);
+      await invalidate();
+      setRescheduleAppt(null);
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Failed to reschedule appointment.');
+    } finally {
+      setRescheduling(false);
     }
   };
 
@@ -196,6 +238,11 @@ const MyAppointments = () => {
           <FadeUp delay={0.2}>
             <div style={{ marginBottom: 400 }}>
               <SectionTitle text={`${activeTab} Sessions`} muted={muted} />
+              {actionError && (
+                <div style={{ marginBottom: 24, padding: '16px 24px', borderRadius: 16, background: 'rgba(239,68,68,0.1)', color: '#ef4444', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <AlertCircle size={18} /> {actionError}
+                </div>
+              )}
               <div style={{ display: "grid", gap: 30 }}>
                 {loading ? (
                   <div style={{ textAlign: 'center', padding: '100px 0' }}>
@@ -249,7 +296,10 @@ const MyAppointments = () => {
                               Cancel Locked
                             </button>
                           ) : (
-                            <button onClick={() => handleCancel(app.id)} style={{ padding: "18px 24px", background: "rgba(239,68,68,0.1)", color: "#ef4444", borderRadius: 16, border: "none", fontWeight: 800, cursor: 'pointer' }}>Cancel</button>
+                            <>
+                              <button onClick={() => openRescheduleModal(app)} style={{ padding: "18px 24px", background: "rgba(37,99,235,0.1)", color: "#2563eb", borderRadius: 16, border: "none", fontWeight: 800, cursor: 'pointer' }}>Reschedule</button>
+                              <button onClick={() => handleCancel(app.id)} style={{ padding: "18px 24px", background: "rgba(239,68,68,0.1)", color: "#ef4444", borderRadius: 16, border: "none", fontWeight: 800, cursor: 'pointer' }}>Cancel</button>
+                            </>
                           )}
 
                           {app.meetingUrl ? (() => {
@@ -308,7 +358,7 @@ const MyAppointments = () => {
                           >
                             Write Review
                           </button>
-                          <button style={{ padding: "18px 36px", background: "rgba(34,197,94,0.1)", color: "#22c55e", borderRadius: 16, border: "none", fontWeight: 800, cursor: 'pointer' }}>View Report</button>
+                          <button onClick={() => setReportAppt(app)} style={{ padding: "18px 36px", background: "rgba(34,197,94,0.1)", color: "#22c55e", borderRadius: 16, border: "none", fontWeight: 800, cursor: 'pointer' }}>View Report</button>
                         </div>
                       )}
                       {app.status === 'CANCELLED' && (
@@ -387,11 +437,18 @@ const MyAppointments = () => {
                   style={{ width: '100%', height: 120, padding: '16px', background: dark ? '#0a0f1d' : '#f8fafc', border: `1px solid ${border}`, borderRadius: 16, color: textCol, fontSize: 14, resize: 'none', outline: 'none', marginBottom: 30 }}
                 />
 
+                {reviewError && (
+                  <div style={{ padding: '12px 16px', borderRadius: 12, background: 'rgba(239,68,68,0.1)', color: '#ef4444', fontSize: 13, fontWeight: 700, marginBottom: 20 }}>
+                    {reviewError}
+                  </div>
+                )}
+
                 <div style={{ display: 'flex', gap: 15 }}>
                   <button 
                     onClick={() => {
                       setReviewDoctorId(null);
                       setReviewText('');
+                      setReviewError('');
                     }}
                     style={{ flex: 1, padding: '16px', background: 'rgba(239,68,68,0.1)', color: '#ef4444', borderRadius: 12, border: 'none', fontWeight: 800, cursor: 'pointer' }}
                   >
@@ -399,14 +456,19 @@ const MyAppointments = () => {
                   </button>
                   <button 
                     onClick={async () => {
+                      if (!patient?.id) {
+                        setReviewError('Patient profile not loaded.');
+                        return;
+                      }
                       setSubmittingReview(true);
+                      setReviewError('');
                       try {
-                        const realPatientId = patient?.id || appointments.find(a => a.patient?.id)?.patient?.id || 1;
-                        await addReview(realPatientId, reviewDoctorId, rating, reviewText);
+                        await addReview(patient.id, reviewDoctorId, rating, reviewText);
+                        await invalidate();
                         setReviewSuccess(true);
                       } catch (err) {
                         console.error(err);
-                        setReviewSuccess(true); // show success in offline/fallback
+                        setReviewError(err.response?.data?.message || 'Failed to submit review. Please try again.');
                       } finally {
                         setSubmittingReview(false);
                       }
@@ -419,6 +481,64 @@ const MyAppointments = () => {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Report Modal */}
+      {reportAppt && (
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: 32, padding: '40px', maxWidth: 520, width: '90%' }}>
+            <h2 style={{ fontSize: 24, fontWeight: 900, marginBottom: 8 }}>Consultation Report</h2>
+            <p style={{ color: muted, fontSize: 14, marginBottom: 24 }}>{reportAppt.doctorName} · {reportAppt.date} at {reportAppt.time}</p>
+            <div style={{ padding: '18px', borderRadius: 16, background: dark ? '#0a0f1d' : '#f8fafc', border: `1px solid ${border}`, marginBottom: 24 }}>
+              <p style={{ fontSize: 11, fontWeight: 900, textTransform: 'uppercase', color: '#10b981', marginBottom: 8 }}>Summary & Prescription</p>
+              <p style={{ fontSize: 14, lineHeight: 1.6, margin: 0 }}>{reportAppt.summary || 'No clinical summary logged by the doctor yet.'}</p>
+            </div>
+            <button onClick={() => setReportAppt(null)} style={{ width: '100%', padding: '14px', background: '#2563eb', color: '#fff', borderRadius: 12, border: 'none', fontWeight: 800, cursor: 'pointer' }}>Close</button>
+          </div>
+        </div>
+      )}
+
+      {/* Reschedule Modal */}
+      {rescheduleAppt && (
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: 32, padding: '40px', maxWidth: 540, width: '90%' }}>
+            <h2 style={{ fontSize: 24, fontWeight: 900, marginBottom: 8 }}>Reschedule Appointment</h2>
+            <p style={{ color: muted, fontSize: 14, marginBottom: 20 }}>Select a new open slot with {rescheduleAppt.doctorName}</p>
+            {loadingRescheduleSlots ? (
+              <p style={{ color: muted, padding: '20px 0' }}>Loading available slots...</p>
+            ) : rescheduleSlots.length > 0 ? (
+              <div style={{ maxHeight: 280, overflowY: 'auto', display: 'grid', gap: 10, marginBottom: 24 }}>
+                {rescheduleSlots.map(s => (
+                  <button
+                    key={s.slotId}
+                    type="button"
+                    onClick={() => setSelectedNewSlotId(s.slotId)}
+                    style={{
+                      padding: '12px 16px',
+                      borderRadius: 12,
+                      border: `2px solid ${selectedNewSlotId === s.slotId ? '#2563eb' : border}`,
+                      background: selectedNewSlotId === s.slotId ? 'rgba(37,99,235,0.08)' : 'transparent',
+                      color: textCol,
+                      textAlign: 'left',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {s.slotDate} · {s.startTime?.substring(0, 5)} - {s.endTime?.substring(0, 5)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p style={{ color: muted, padding: '20px 0' }}>No other open slots available for this doctor.</p>
+            )}
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button onClick={() => setRescheduleAppt(null)} style={{ flex: 1, padding: '14px', background: 'rgba(239,68,68,0.1)', color: '#ef4444', borderRadius: 12, border: 'none', fontWeight: 800, cursor: 'pointer' }}>Cancel</button>
+              <button onClick={handleConfirmReschedule} disabled={!selectedNewSlotId || rescheduling} style={{ flex: 1, padding: '14px', background: selectedNewSlotId ? '#2563eb' : muted, color: '#fff', borderRadius: 12, border: 'none', fontWeight: 800, cursor: selectedNewSlotId ? 'pointer' : 'not-allowed' }}>
+                {rescheduling ? 'Rescheduling...' : 'Confirm New Slot'}
+              </button>
+            </div>
           </div>
         </div>
       )}

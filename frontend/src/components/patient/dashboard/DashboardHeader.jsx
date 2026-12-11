@@ -4,10 +4,6 @@ import { useTheme } from '../../../context/ThemeContext';
 const DashboardHeader = ({ patient }) => {
   const { theme, toggleTheme } = useTheme();
 
-  const today = new Date().toLocaleDateString('en-US', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-  });
-
   const firstName = patient?.name ? patient.name.split(' ')[0] : 'Guest';
   const avatar = patient?.name ? patient.name.substring(0, 2).toUpperCase() : 'GU';
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loginUser, googleLogin } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -14,6 +14,49 @@ const Login = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
   const googleBtnRef = useRef(null);
+
+  // Handle Google OAuth response
+  const handleGoogleResponse = useCallback(async (response) => {
+    if (!response.credential) {
+      setError('Google Sign-In failed. Please try again.');
+      return;
+    }
+
+    setGoogleLoading(true);
+    setError('');
+
+    try {
+      const result = await googleLogin(response.credential, 'PATIENT');
+      const userData = result.user || result;
+
+      if (userData.userId && !userData.id) {
+        userData.id = userData.userId;
+      }
+
+      const userRole = userData.role || 'PATIENT';
+      userData.role = userRole;
+
+      if (!result.token) {
+        setError('Authentication failed: missing token from server.');
+        return;
+      }
+
+      login(userData, result.token);
+
+      if (userRole === 'ADMIN') {
+        navigate('/admin/dashboard');
+      } else if (userRole === 'DOCTOR') {
+        navigate('/doctor/dashboard');
+      } else {
+        navigate('/patient/dashboard');
+      }
+    } catch (err) {
+      console.error('Google login error:', err);
+      setError(err.response?.data?.message || 'Google Sign-In failed. Please try again.');
+    } finally {
+      setGoogleLoading(false);
+    }
+  }, [login, navigate]);
 
   // Initialize Google Sign-In button
   useEffect(() => {
@@ -45,48 +88,10 @@ const Login = () => {
     // Small delay to ensure GIS script is loaded
     const timer = setTimeout(initGoogleSignIn, 500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [handleGoogleResponse]);
 
   const handleChange = (e) => {
     setCredentials({ ...credentials, [e.target.name]: e.target.value });
-  };
-
-  // Handle Google OAuth response
-  const handleGoogleResponse = async (response) => {
-    if (!response.credential) {
-      setError('Google Sign-In failed. Please try again.');
-      return;
-    }
-
-    setGoogleLoading(true);
-    setError('');
-
-    try {
-      const result = await googleLogin(response.credential, 'PATIENT');
-      const userData = result.user || result;
-
-      if (userData.userId && !userData.id) {
-        userData.id = userData.userId;
-      }
-
-      const userRole = userData.role || 'PATIENT';
-      userData.role = userRole;
-
-      login(userData, result.token || 'mock-jwt-token');
-
-      if (userRole === 'ADMIN') {
-        navigate('/admin/dashboard');
-      } else if (userRole === 'DOCTOR') {
-        navigate('/doctor/dashboard');
-      } else {
-        navigate('/patient/dashboard');
-      }
-    } catch (err) {
-      console.error('Google login error:', err);
-      setError(err.response?.data?.message || 'Google Sign-In failed. Please try again.');
-    } finally {
-      setGoogleLoading(false);
-    }
   };
 
   const handleSubmit = async (e) => {
@@ -109,8 +114,13 @@ const Login = () => {
       const userRole = userData.role || 'PATIENT';
       userData.role = userRole;
 
+      if (!response.token) {
+        setError('Authentication failed: missing token from server.');
+        return;
+      }
+
       // Log the user in via Context
-      login(userData, response.token || 'mock-jwt-token');
+      login(userData, response.token);
       
       // Redirect based on role
       if (userRole === 'ADMIN') {
@@ -121,19 +131,7 @@ const Login = () => {
         navigate('/patient/dashboard');
       }
     } catch (err) {
-      // Fallback for mock testing if backend is not fully hooked up
-      if (credentials.email === 'admin@test.com') {
-        login({ userId: 1, id: 1, name: 'Admin', role: 'ADMIN', email: credentials.email }, 'mock-token');
-        navigate('/admin/dashboard');
-      } else if (credentials.email === 'doctor@test.com') {
-        login({ userId: 2, id: 2, name: 'Test Doctor', role: 'DOCTOR', email: credentials.email }, 'mock-token');
-        navigate('/doctor/dashboard');
-      } else if (credentials.email === 'patient@test.com') {
-        login({ userId: 3, id: 3, name: 'Test Patient', role: 'PATIENT', email: credentials.email }, 'mock-token');
-        navigate('/patient/dashboard');
-      } else {
-        setError(err.response?.data?.message || 'Invalid email or password.');
-      }
+      setError(err.response?.data?.message || 'Invalid email or password.');
     } finally {
       setLoading(false);
     }

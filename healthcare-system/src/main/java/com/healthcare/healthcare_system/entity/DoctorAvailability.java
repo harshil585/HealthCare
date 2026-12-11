@@ -27,6 +27,12 @@ public class DoctorAvailability {
     @Column(name = "slot_duration_minutes")
     private Integer slotDurationMinutes = 30;
 
+    @Column(name = "break_start_time")
+    private LocalTime breakStartTime;
+
+    @Column(name = "break_end_time")
+    private LocalTime breakEndTime;
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 
@@ -78,6 +84,22 @@ public class DoctorAvailability {
 
     public void setSlotDurationMinutes(Integer slotDurationMinutes) {
         this.slotDurationMinutes = slotDurationMinutes;
+    }
+
+    public LocalTime getBreakStartTime() {
+        return breakStartTime;
+    }
+
+    public void setBreakStartTime(LocalTime breakStartTime) {
+        this.breakStartTime = breakStartTime;
+    }
+
+    public LocalTime getBreakEndTime() {
+        return breakEndTime;
+    }
+
+    public void setBreakEndTime(LocalTime breakEndTime) {
+        this.breakEndTime = breakEndTime;
     }
 
     public Boolean getIsActive() {

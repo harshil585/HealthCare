@@ -1,28 +1,30 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link, useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { 
-  Calendar, Clock, MapPin, Stethoscope, ArrowLeft, 
-  CheckCircle, ChevronRight, User, ShieldCheck, 
-  Search as SearchIcon, Star, Filter, HeartPulse,
-  Activity, Shield, Zap, RefreshCw, AlertCircle
+  Calendar, Clock, ArrowLeft, 
+  CheckCircle, Stethoscope, 
+  Search as SearchIcon, Star, 
+  Zap, RefreshCw, AlertCircle, ShieldCheck
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
-import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { getDoctorById, getAvailableSlots, bookAppointment, reserveSlot, releaseSlot } from '../../services/api';
 import FloatingMedicalBg from '../../components/patient/dashboard/FloatingMedicalBg';
 
-const FadeUp = ({ children, delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
-  >
-    {children}
-  </motion.div>
-);
+const FadeUp = ({ children, delay = 0 }) => {
+  const MotionDiv = motion.div;
+  return (
+    <MotionDiv
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </MotionDiv>
+  );
+};
 
 const SectionTitle = ({ text, muted }) => (
   <div className="mb-12 text-center">
@@ -38,7 +40,6 @@ const BookAppointment = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { theme } = useTheme();
-  const { user } = useAuth();
   const { doctors, patient, invalidate } = useData();
   const dark = theme === 'dark';
 
@@ -140,7 +141,7 @@ const BookAppointment = () => {
     }
   }, [id]);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toLocaleDateString('en-CA');
   const nowTime = new Date();
 
   // Filter slots: remove past dates AND past time slots for today
@@ -160,8 +161,9 @@ const BookAppointment = () => {
     })
     .filter(s => !filterDate || s.slotDate === filterDate);
 
-  // Map the doctors list for the discovery view
+  // Map the doctors list for the discovery view (only approved & active doctors)
   const allDoctors = (doctors || [])
+    .filter(d => d.status === 'APPROVED' && d.isActive !== false)
     .map(d => ({
       id: d.id || d.doctorId,
       name: d.user?.name || 'Dr. Practitioner',
@@ -197,13 +199,8 @@ const BookAppointment = () => {
       setIsBooked(true);
     } catch (err) {
       console.error('Booking failed:', err);
-      if (patient.id === 999) {
-        // Demo Mode Fallback
-        setIsBooked(true);
-      } else {
-        const msg = err.response?.data?.message || err.response?.data || err.message || 'Booking failed. The slot may already be taken.';
-        setError(typeof msg === 'string' ? msg : 'Booking failed. Please try another slot.');
-      }
+      const msg = err.response?.data?.message || err.response?.data || err.message || 'Booking failed. The slot may already be taken.';
+      setError(typeof msg === 'string' ? msg : 'Booking failed. Please try another slot.');
     } finally {
       setBooking(false);
     }
@@ -500,7 +497,7 @@ const BookAppointment = () => {
                             const file = e.target.files[0];
                             if (file) {
                               setPdfFileName(file.name);
-                              setMedicalHistoryPdf("C:\\Users\\Harshil\\Documents\\" + file.name);
+                              setMedicalHistoryPdf(file.name);
                             } else {
                               setPdfFileName('');
                               setMedicalHistoryPdf('');

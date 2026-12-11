@@ -1,12 +1,10 @@
 import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
-  HeartPulse, Calendar, Clock, CheckCircle2, XCircle,
-  Activity, Search, Bell, Moon, Sun, Video, MapPin,
-  Star, Stethoscope, User, Settings, LayoutDashboard,
-  History, BarChart3, LogOut, Zap, ArrowUpRight, Plus,
-  Pill, FileText, Thermometer, Bot, ChevronRight, Users, TrendingUp,
-  Shield, RefreshCw
+  Calendar, Clock, CheckCircle2,
+  Activity, Search,
+  Star,
+  Shield, RefreshCw, TrendingUp
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -15,16 +13,19 @@ import { useData } from '../../context/DataContext';
 import { getDoctorReviews } from '../../services/api';
 import FloatingMedicalBg from '../../components/patient/dashboard/FloatingMedicalBg';
 
-const FadeUp = ({ children, delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
-  >
-    {children}
-  </motion.div>
-);
+const FadeUp = ({ children, delay = 0 }) => {
+  const MotionDiv = motion.div;
+  return (
+    <MotionDiv
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </MotionDiv>
+  );
+};
 
 const SectionTitle = ({ text, muted }) => (
   <div className="mb-12 text-center">
@@ -39,10 +40,11 @@ const DoctorDashboard = () => {
   const { user } = useAuth();
   const { theme } = useTheme();
   const navigate = useNavigate();
-  const { doctor, appointments, doctorStats } = useData();
+  const { doctor, appointments, doctorStats, dataError } = useData();
 
   const [reviews, setReviews] = useState([]);
   const [loadingReviews, setLoadingReviews] = useState(false);
+  const [reviewsError, setReviewsError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -50,16 +52,14 @@ const DoctorDashboard = () => {
       const docId = doctor?.doctorId || doctor?.id;
       if (docId) {
         setLoadingReviews(true);
+        setReviewsError('');
         try {
           const revs = await getDoctorReviews(docId);
           setReviews(revs || []);
         } catch (err) {
           console.error("Failed to load reviews:", err);
-          // Fallback reviews for demo
-          setReviews([
-            { id: 1, rating: 5, comments: "Excellent doctor, explained everything with patience.", patient: { user: { name: "Harshil Patel" } }, createdAt: new Date().toISOString() },
-            { id: 2, rating: 4, comments: "Very professional and friendly atmosphere.", patient: { user: { name: "John Doe" } }, createdAt: new Date(Date.now() - 3600000 * 24).toISOString() }
-          ]);
+          setReviewsError(err.response?.data?.message || 'Unable to load patient reviews.');
+          setReviews([]);
         } finally {
           setLoadingReviews(false);
         }
@@ -129,6 +129,11 @@ const DoctorDashboard = () => {
 
         {/* Sequential Content Flow */}
         <div style={{ maxWidth: 1100, margin: "0 auto", padding: "100px 20px" }}>
+          {dataError && (
+            <div style={{ marginBottom: 30, padding: '16px 24px', borderRadius: 16, background: 'rgba(239,68,68,0.1)', color: '#ef4444', fontWeight: 700 }}>
+              {dataError}
+            </div>
+          )}
 
           {doctor?.status !== 'APPROVED' ? (
             /* Restricted Verification Roadmap View */
@@ -269,10 +274,14 @@ const DoctorDashboard = () => {
                       <RefreshCw size={30} className="animate-spin" style={{ color: accent, margin: '0 auto 10px' }} />
                       <p style={{ color: muted }}>Synchronizing patient ratings...</p>
                     </div>
+                  ) : reviewsError ? (
+                    <div style={{ textAlign: 'center', padding: '40px', background: surface, borderRadius: 32, border: `1px solid ${border}`, color: '#ef4444', fontWeight: 700 }}>
+                      {reviewsError}
+                    </div>
                   ) : reviews.length > 0 ? (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 24 }}>
                       {reviews.map((rev) => (
-                        <div key={rev.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: 32, padding: "40px", position: "relative" }}>
+                        <div key={rev.reviewId || rev.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: 32, padding: "40px", position: "relative" }}>
                           <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
                             {[1, 2, 3, 4, 5].map((star) => (
                               <Star
@@ -310,11 +319,6 @@ const DoctorDashboard = () => {
           </footer>
         </div>
       </main>
-
-      {/* Floating AI Health Scribe */}
-      <button style={{ position: "fixed", bottom: 30, right: 30, width: 60, height: 60, background: accent, borderRadius: 20, border: "none", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 10px 40px rgba(16,185,129,0.4)`, zIndex: 100, cursor: 'pointer' }}>
-        <Bot size={28} />
-      </button>
     </div>
   );
 };

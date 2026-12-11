@@ -1,5 +1,6 @@
 package com.healthcare.healthcare_system.controller;
 
+import com.healthcare.healthcare_system.dto.PatientDTO;
 import com.healthcare.healthcare_system.entity.Patient;
 import com.healthcare.healthcare_system.service.PatientService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,22 +18,24 @@ public class PatientController {
     private PatientService patientService;
 
     @GetMapping
-    public List<Patient> getAllPatients() {
-        return patientService.getAllPatients();
+    public List<PatientDTO> getAllPatients() {
+        return patientService.getAllPatients().stream()
+                .map(PatientDTO::fromEntity)
+                .toList();
     }
 
     @GetMapping("/{id}")
-    public Patient getPatientById(@PathVariable Long id) {
-        return patientService.getPatientById(id);
+    public PatientDTO getPatientById(@PathVariable Long id) {
+        return PatientDTO.fromEntity(patientService.getPatientById(id));
     }
 
     @GetMapping("/user/{userId}")
-    public Patient getPatientByUserId(@PathVariable Long userId) {
-        return patientService.getPatientByUserId(userId);
+    public PatientDTO getPatientByUserId(@PathVariable Long userId) {
+        return PatientDTO.fromEntity(patientService.getPatientByUserId(userId));
     }
 
     @PutMapping("/{id}")
-    public Patient updatePatient(@PathVariable Long id, @RequestBody Patient patient) {
-        return patientService.updatePatient(id, patient);
+    public PatientDTO updatePatient(@PathVariable Long id, @RequestBody Patient patient) {
+        return PatientDTO.fromEntity(patientService.updatePatient(id, patient));
     }
 }

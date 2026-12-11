@@ -26,8 +26,8 @@ public class Appointment {
     @JoinColumn(name = "doctor_id")
     private Doctor doctor;
 
-    @OneToOne
-    @JoinColumn(name = "slot_id", unique = true)
+    @ManyToOne
+    @JoinColumn(name = "slot_id")
     private Slot slot;
 
     @Column(name = "meeting_url", length = 500)
@@ -52,8 +52,12 @@ public class Appointment {
 
     @PrePersist
     public void prePersist() {
-        this.createdAt = LocalDateTime.now();
-        this.status = Status.BOOKED;
+        if (this.createdAt == null) {
+            this.createdAt = LocalDateTime.now();
+        }
+        if (this.status == null) {
+            this.status = Status.BOOKED;
+        }
     }
 
     // GETTERS & SETTERS

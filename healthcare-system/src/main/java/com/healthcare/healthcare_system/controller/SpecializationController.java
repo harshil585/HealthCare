@@ -3,6 +3,7 @@ package com.healthcare.healthcare_system.controller;
 import com.healthcare.healthcare_system.entity.Specialization;
 import com.healthcare.healthcare_system.service.SpecializationService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,7 +18,7 @@ public class SpecializationController {
     private SpecializationService specializationService;
 
     @PostMapping
-    public Specialization addSpecialization(@RequestBody Specialization specialization) {
+    public Specialization addSpecialization(@Valid @RequestBody Specialization specialization) {
         return specializationService.addSpecialization(specialization);
     }
 
@@ -32,7 +33,7 @@ public class SpecializationController {
     }
 
     @PutMapping("/{id}")
-    public Specialization updateSpecialization(@PathVariable Long id, @RequestBody Specialization specialization) {
+    public Specialization updateSpecialization(@PathVariable Long id, @Valid @RequestBody Specialization specialization) {
         return specializationService.updateSpecialization(id, specialization);
     }
 

@@ -2,8 +2,10 @@ package com.healthcare.healthcare_system.service;
 
 import com.healthcare.healthcare_system.entity.Doctor;
 import com.healthcare.healthcare_system.entity.DoctorAvailability;
+import com.healthcare.healthcare_system.entity.DoctorBlockedDate;
 import com.healthcare.healthcare_system.entity.Slot;
 import com.healthcare.healthcare_system.repository.DoctorAvailabilityRepository;
+import com.healthcare.healthcare_system.repository.DoctorBlockedDateRepository;
 import com.healthcare.healthcare_system.repository.DoctorRepository;
 import com.healthcare.healthcare_system.repository.SlotRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +39,9 @@ public class SlotServiceTest {
 
     @Mock
     private DoctorAvailabilityRepository availabilityRepository;
+
+    @Mock
+    private DoctorBlockedDateRepository blockedDateRepository;
 
     @InjectMocks
     private SlotService slotService;
@@ -149,7 +154,7 @@ public class SlotServiceTest {
     void testSeedSlotsForNextDays() {
         DoctorAvailability template = new DoctorAvailability();
         template.setDoctor(approvedDoctor);
-        template.setDayOfWeek(LocalDate.now().getDayOfWeek().name());
+        template.setDayOfWeek(LocalDate.now().plusDays(1).getDayOfWeek().name());
         template.setStartTime(LocalTime.of(9, 0));
         template.setEndTime(LocalTime.of(11, 0));
         template.setSlotDurationMinutes(60);
@@ -157,10 +162,37 @@ public class SlotServiceTest {
 
         when(availabilityRepository.findByDoctor_DoctorIdAndIsActiveTrue(1L)).thenReturn(List.of(template));
         when(doctorRepository.findById(1L)).thenReturn(Optional.of(approvedDoctor));
-        when(slotRepository.existsByDoctor_DoctorIdAndSlotDate(eq(1L), any(LocalDate.class))).thenReturn(false);
+        when(slotRepository.findByDoctor_DoctorIdAndSlotDate(eq(1L), any(LocalDate.class))).thenReturn(List.of());
 
-        slotService.seedSlotsForNextDays(1L, 1);
+        slotService.seedSlotsForNextDays(1L, 2);
 
         verify(slotRepository, atLeastOnce()).save(any(Slot.class));
+    }
+
+    @Test
+    @DisplayName("Generate slots skips break window and blocked dates")
+    void testGenerateSlots_SkipsBreaksAndBlockedDates() {
+        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        LocalDate blockedDay = LocalDate.now().plusDays(2);
+
+        DoctorAvailability template = new DoctorAvailability();
+        template.setDoctor(approvedDoctor);
+        template.setDayOfWeek(tomorrow.getDayOfWeek().name());
+        template.setStartTime(LocalTime.of(9, 0));
+        template.setEndTime(LocalTime.of(12, 0));
+        template.setBreakStartTime(LocalTime.of(10, 0));
+        template.setBreakEndTime(LocalTime.of(11, 0));
+        template.setSlotDurationMinutes(60);
+        template.setIsActive(true);
+
+        when(slotRepository.findByDoctor_DoctorIdAndSlotDate(eq(1L), eq(tomorrow))).thenReturn(List.of());
+        when(blockedDateRepository.existsByDoctor_DoctorIdAndBlockedDate(1L, tomorrow)).thenReturn(false);
+        when(blockedDateRepository.existsByDoctor_DoctorIdAndBlockedDate(1L, blockedDay)).thenReturn(true);
+
+        slotService.generateSlotsForDate(approvedDoctor, tomorrow, template);
+        slotService.generateSlotsForDate(approvedDoctor, blockedDay, template);
+
+        // 09:00-10:00 and 11:00-12:00 created (2 slots); 10:00-11:00 break skipped; blockedDay skipped completely
+        verify(slotRepository, times(2)).save(any(Slot.class));
     }
 }

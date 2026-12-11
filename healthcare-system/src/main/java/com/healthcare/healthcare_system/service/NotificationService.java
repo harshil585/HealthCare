@@ -10,6 +10,7 @@ import jakarta.mail.internet.MimeMessage;
 import jakarta.annotation.PostConstruct;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
 import com.twilio.Twilio;
 import com.twilio.rest.api.v2010.account.Message;
@@ -121,7 +122,8 @@ public class NotificationService {
                 helper.setTo(emailAddress);
                 helper.setSubject(subject);
                 
-                String formattedBody = bodyContents.replace("\n", "<br/>");
+                String safeBody = HtmlUtils.htmlEscape(bodyContents != null ? bodyContents : "");
+                String formattedBody = safeBody.replace("\n", "<br/>");
                 
                 String htmlTemplate = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
                         + "<style>"

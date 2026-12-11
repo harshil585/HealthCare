@@ -1,31 +1,37 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useEffect, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import { 
-  Clock, Plus, Calendar, Trash2, CheckCircle2, 
-  Activity, Zap, ArrowLeft, RefreshCw, Save, Check
+  Clock, Calendar, Trash2, 
+  RefreshCw, Save, AlertCircle, CheckCircle
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
-import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { 
   getDoctorSlots, 
   deleteSlot, 
   getDoctorAvailabilities, 
   saveDoctorAvailability, 
-  generateDoctorSlots 
+  deleteDoctorAvailability,
+  generateDoctorSlots,
+  getDoctorBlockedDates,
+  addDoctorBlockedDate,
+  deleteDoctorBlockedDate
 } from '../../services/api';
 import FloatingMedicalBg from '../../components/patient/dashboard/FloatingMedicalBg';
 
-const FadeUp = ({ children, delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
-  >
-    {children}
-  </motion.div>
-);
+const FadeUp = ({ children, delay = 0 }) => {
+  const MotionDiv = motion.div;
+  return (
+    <MotionDiv
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </MotionDiv>
+  );
+};
 
 const SectionTitle = ({ text, muted }) => (
   <div className="mb-12 text-center">
@@ -37,31 +43,44 @@ const SectionTitle = ({ text, muted }) => (
 );
 
 const ManageSlots = () => {
-  const { user } = useAuth();
   const { theme } = useTheme();
   const { doctor, invalidate } = useData();
   const dark = theme === 'dark';
 
   const [slots, setSlots] = useState([]);
   const [availabilities, setAvailabilities] = useState([]);
+  const [blockedDates, setBlockedDates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [feedback, setFeedback] = useState({ text: '', type: '' });
 
   // Form State for adding recurring availability
   const [newDay, setNewDay] = useState('MONDAY');
   const [newStart, setNewStart] = useState('09:00');
   const [newEnd, setNewEnd] = useState('17:00');
+  const [newBreakStart, setNewBreakStart] = useState('');
+  const [newBreakEnd, setNewBreakEnd] = useState('');
   const [newDuration, setNewDuration] = useState(30);
 
-  const daysOfWeek = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+  // Form State for adding holiday / unavailable date
+  const [blockDate, setBlockDate] = useState('');
+  const [blockReason, setBlockReason] = useState('');
 
-  const fetchData = async () => {
+  const daysOfWeek = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+  const todayMinStr = new Date().toLocaleDateString('en-CA');
+
+  const flash = (text, type = 'success') => {
+    setFeedback({ text, type });
+    setTimeout(() => setFeedback({ text: '', type: '' }), 3500);
+  };
+
+  const fetchData = useCallback(async () => {
     const doctorId = doctor?.doctorId || doctor?.id;
     if (!doctorId) return;
     try {
       setLoading(true);
       const slotsData = await getDoctorSlots(doctorId);
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = new Date().toLocaleDateString('en-CA');
       // Sort slots chronologically and filter out past dates
       const sortedSlots = (slotsData || [])
         .filter(s => s.slotDate >= todayStr)
@@ -74,18 +93,22 @@ const ManageSlots = () => {
 
       const availsData = await getDoctorAvailabilities(doctorId);
       setAvailabilities(availsData || []);
+
+      const blockedData = await getDoctorBlockedDates(doctorId);
+      setBlockedDates(blockedData || []);
     } catch (error) {
       console.error("Error loading doctor slots & templates:", error);
+      flash(error.response?.data?.message || 'Failed to load slots and availability templates.', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, [doctor]);
 
   useEffect(() => {
     if (doctor) {
       fetchData();
     }
-  }, [doctor]);
+  }, [doctor, fetchData]);
 
   const handleSaveAvailability = async (e) => {
     e.preventDefault();
@@ -96,22 +119,65 @@ const ManageSlots = () => {
       // Append seconds if not present
       const formattedStart = newStart.length === 5 ? `${newStart}:00` : newStart;
       const formattedEnd = newEnd.length === 5 ? `${newEnd}:00` : newEnd;
+      const formattedBreakStart = newBreakStart ? (newBreakStart.length === 5 ? `${newBreakStart}:00` : newBreakStart) : null;
+      const formattedBreakEnd = newBreakEnd ? (newBreakEnd.length === 5 ? `${newBreakEnd}:00` : newBreakEnd) : null;
 
       const payload = {
         dayOfWeek: newDay,
         startTime: formattedStart,
         endTime: formattedEnd,
+        breakStartTime: formattedBreakStart,
+        breakEndTime: formattedBreakEnd,
         slotDurationMinutes: parseInt(newDuration, 10),
         isActive: true
       };
 
       await saveDoctorAvailability(doctorId, payload);
-      // Auto seed slots for next 14 days immediately to reflect updates
-      await generateDoctorSlots(doctorId, 14);
+      // Auto seed slots for next 30 days immediately to reflect updates
+      await generateDoctorSlots(doctorId, 30);
       await invalidate(); // Sync globally
-      fetchData();
+      await fetchData();
+      flash('Availability saved and 30-day rolling slots generated.');
     } catch (error) {
       console.error("Failed to save recurring shift:", error);
+      flash(error.response?.data?.message || 'Failed to save shift template.', 'error');
+    }
+  };
+
+  const handleAddBlockedDate = async (e) => {
+    e.preventDefault();
+    const doctorId = doctor?.doctorId || doctor?.id;
+    if (!doctorId || !blockDate) return;
+    try {
+      await addDoctorBlockedDate(doctorId, blockDate, blockReason);
+      setBlockDate('');
+      setBlockReason('');
+      await invalidate();
+      await fetchData();
+      flash('Unavailable date blocked; open unbooked slots for that date were removed.');
+    } catch (error) {
+      flash(error.response?.data?.message || 'Failed to block date.', 'error');
+    }
+  };
+
+  const handleDeleteBlockedDate = async (blockedId) => {
+    try {
+      await deleteDoctorBlockedDate(blockedId);
+      await invalidate();
+      await fetchData();
+      flash('Unavailable date removed and slots synced.');
+    } catch (error) {
+      flash(error.response?.data?.message || 'Failed to remove blocked date.', 'error');
+    }
+  };
+
+  const handleDeleteAvailability = async (availabilityId) => {
+    try {
+      await deleteDoctorAvailability(availabilityId);
+      await fetchData();
+      flash('Availability template removed.');
+    } catch (error) {
+      flash(error.response?.data?.message || 'Failed to delete template.', 'error');
     }
   };
 
@@ -120,11 +186,13 @@ const ManageSlots = () => {
     if (!doctorId) return;
     try {
       setGenerating(true);
-      await generateDoctorSlots(doctorId, 14);
+      await generateDoctorSlots(doctorId, 30);
       await invalidate(); // Sync globally
       await fetchData();
+      flash('30-day rolling slots generated.');
     } catch (error) {
       console.error("Failed to generate slots:", error);
+      flash(error.response?.data?.message || 'Failed to generate slots.', 'error');
     } finally {
       setGenerating(false);
     }
@@ -135,8 +203,10 @@ const ManageSlots = () => {
       await deleteSlot(slotId);
       setSlots(slots.filter(s => s.slotId !== slotId));
       await invalidate(); // Sync globally
+      flash('Slot deleted.');
     } catch (error) {
       console.error("Failed to delete slot:", error);
+      flash(error.response?.data?.message || 'Failed to delete slot.', 'error');
     }
   };
 
@@ -180,6 +250,16 @@ const ManageSlots = () => {
 
         {/* Sequential Content Flow */}
         <div style={{ maxWidth: 1200, margin: "0 auto", padding: "100px 20px" }}>
+          {feedback.text && (
+            <div style={{
+              marginBottom: 24, padding: '16px 24px', borderRadius: 16, fontWeight: 700,
+              display: 'flex', alignItems: 'center', gap: 10,
+              background: feedback.type === 'error' ? 'rgba(239,68,68,0.1)' : 'rgba(16,185,129,0.1)',
+              color: feedback.type === 'error' ? '#ef4444' : accent
+            }}>
+              {feedback.type === 'error' ? <AlertCircle size={18} /> : <CheckCircle size={18} />} {feedback.text}
+            </div>
+          )}
           
           {/* 1. Hero Availability Section */}
           <FadeUp delay={0}>
@@ -190,7 +270,7 @@ const ManageSlots = () => {
                 Define Your <br/> <span style={{ color: "#a7f3d0" }}>Schedule.</span>
               </h1>
               <p style={{ fontSize: 20, opacity: 0.7, marginBottom: 48, maxWidth: 700, margin: "0 auto 48px", lineHeight: 1.6 }}>
-                Set your recurring weekly hours. The scheduling engine automatically maintains a constant 14-day rolling window of open booking slots for your patients.
+                Set your recurring weekly hours, break windows, and holidays. The scheduling engine automatically maintains a rolling 30-day window of open booking slots for your patients.
               </p>
               <div className="flex justify-center gap-4">
                 <button 
@@ -199,7 +279,7 @@ const ManageSlots = () => {
                   style={{ padding: "20px 40px", background: "#fff", color: accent, borderRadius: 20, border: "none", fontWeight: 900, fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 15, margin: '0 auto', boxShadow: '0 10px 20px rgba(0,0,0,0.1)' }}
                 >
                   <RefreshCw size={20} className={generating ? "animate-spin" : ""} />
-                  {generating ? "Seeding Slots..." : "Force Roll 14-Day Slots"}
+                  {generating ? "Seeding Slots..." : "Force Roll 30-Day Slots"}
                 </button>
               </div>
             </div>
@@ -246,6 +326,27 @@ const ManageSlots = () => {
                     </div>
                   </div>
 
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 15 }}>
+                    <div>
+                      <label style={{ fontSize: 11, fontWeight: 800, color: muted, textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 8 }}>Break Start (Optional)</label>
+                      <input 
+                        type="time" 
+                        value={newBreakStart} 
+                        onChange={(e) => setNewBreakStart(e.target.value)}
+                        style={{ width: "100%", height: 50, padding: "0 15px", background: dark ? "#111827" : "#f3f4f6", border: `1px solid ${border}`, borderRadius: 12, color: textCol, fontSize: 15, fontWeight: 700 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: 11, fontWeight: 800, color: muted, textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 8 }}>Break End (Optional)</label>
+                      <input 
+                        type="time" 
+                        value={newBreakEnd} 
+                        onChange={(e) => setNewBreakEnd(e.target.value)}
+                        style={{ width: "100%", height: 50, padding: "0 15px", background: dark ? "#111827" : "#f3f4f6", border: `1px solid ${border}`, borderRadius: 12, color: textCol, fontSize: 15, fontWeight: 700 }}
+                      />
+                    </div>
+                  </div>
+
                   <div>
                     <label style={{ fontSize: 11, fontWeight: 800, color: muted, textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 8 }}>Slot Duration (Minutes)</label>
                     <select 
@@ -273,14 +374,74 @@ const ManageSlots = () => {
                         <div key={av.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '15px 20px', background: dark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)", borderRadius: 12, border: `1px solid ${border}` }}>
                           <div>
                             <p style={{ fontSize: 14, fontWeight: 900 }}>{av.dayOfWeek}</p>
-                            <p style={{ fontSize: 12, color: muted }}>{av.startTime.substring(0,5)} - {av.endTime.substring(0,5)} ({av.slotDurationMinutes} min slots)</p>
+                            <p style={{ fontSize: 12, color: muted }}>
+                              {av.startTime.substring(0,5)} - {av.endTime.substring(0,5)} ({av.slotDurationMinutes} min slots)
+                              {av.breakStartTime && av.breakEndTime ? ` · Break ${av.breakStartTime.substring(0,5)}-${av.breakEndTime.substring(0,5)}` : ''}
+                            </p>
                           </div>
-                          <span style={{ fontSize: 10, fontWeight: 800, background: "rgba(16,185,129,0.1)", color: accent, padding: '4px 8px', borderRadius: 6 }}>ACTIVE</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <span style={{ fontSize: 10, fontWeight: 800, background: "rgba(16,185,129,0.1)", color: accent, padding: '4px 8px', borderRadius: 6 }}>ACTIVE</span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAvailability(av.id)}
+                              style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(239,68,68,0.08)', color: '#ef4444', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                              title="Remove shift"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
                   ) : (
                     <p style={{ fontSize: 14, color: muted, textAlign: 'center', padding: '20px 0' }}>No recurring availability configured yet.</p>
+                  )}
+                </div>
+
+                <div style={{ borderTop: `1px solid ${border}`, paddingTop: 30, marginTop: 30 }}>
+                  <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 15 }}>Unavailable Dates / Holidays</h3>
+                  <form onSubmit={handleAddBlockedDate} style={{ display: 'grid', gap: 12, marginBottom: 20 }}>
+                    <input
+                      type="date"
+                      min={todayMinStr}
+                      value={blockDate}
+                      onChange={(e) => setBlockDate(e.target.value)}
+                      required
+                      style={{ width: "100%", height: 46, padding: "0 14px", background: dark ? "#111827" : "#f3f4f6", border: `1px solid ${border}`, borderRadius: 12, color: textCol, fontSize: 14, fontWeight: 700 }}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Reason (e.g., Medical Conference, Leave)"
+                      value={blockReason}
+                      onChange={(e) => setBlockReason(e.target.value)}
+                      style={{ width: "100%", height: 46, padding: "0 14px", background: dark ? "#111827" : "#f3f4f6", border: `1px solid ${border}`, borderRadius: 12, color: textCol, fontSize: 14 }}
+                    />
+                    <button type="submit" style={{ height: 46, background: '#f59e0b', color: '#fff', borderRadius: 12, border: 'none', fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
+                      Block Unavailable Date
+                    </button>
+                  </form>
+
+                  {blockedDates.length > 0 ? (
+                    <div style={{ display: 'grid', gap: 10 }}>
+                      {blockedDates.map(bd => (
+                        <div key={bd.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: 'rgba(245,158,11,0.08)', borderRadius: 12, border: `1px solid ${border}` }}>
+                          <div>
+                            <p style={{ fontSize: 13, fontWeight: 900 }}>{bd.blockedDate}</p>
+                            <p style={{ fontSize: 12, color: muted }}>{bd.reason || 'Unavailable / Holiday'}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBlockedDate(bd.id)}
+                            style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(239,68,68,0.08)', color: '#ef4444', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                            title="Unblock date"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p style={{ fontSize: 13, color: muted, textAlign: 'center', padding: '10px 0' }}>No blocked dates scheduled.</p>
                   )}
                 </div>
               </div>
@@ -330,7 +491,7 @@ const ManageSlots = () => {
                   <div style={{ textAlign: 'center', padding: "100px 0" }}>
                     <Calendar size={60} color={muted} style={{ margin: '0 auto 20px', opacity: 0.3 }} />
                     <h3 style={{ fontSize: 20, fontWeight: 800, marginBottom: 10 }}>No Rolling Slots Seeded</h3>
-                    <p style={{ color: muted, fontSize: 14, maxWidth: 300, margin: '0 auto' }}>Configure your weekly template on the left and click "Force Roll 14-Day Slots" to populate.</p>
+                    <p style={{ color: muted, fontSize: 14, maxWidth: 300, margin: '0 auto' }}>Configure your weekly template on the left and click "Force Roll 30-Day Slots" to populate.</p>
                   </div>
                 )}
               </div>

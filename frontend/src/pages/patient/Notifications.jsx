@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  Bell, CheckCircle2, Inbox, RefreshCw, Trash2, 
-  Clock, AlertCircle, Sparkles, Archive, ArrowRight
+  Bell, CheckCircle2, Inbox, RefreshCw, 
+  Clock, AlertCircle, ArrowRight
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -10,16 +10,19 @@ import { useData } from '../../context/DataContext';
 import { getUserNotifications, markNotificationAsRead, markAllNotificationsAsRead } from '../../services/api';
 import FloatingMedicalBg from '../../components/patient/dashboard/FloatingMedicalBg';
 
-const FadeUp = ({ children, delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
-  >
-    {children}
-  </motion.div>
-);
+const FadeUp = ({ children, delay = 0 }) => {
+  const MotionDiv = motion.div;
+  return (
+    <MotionDiv
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </MotionDiv>
+  );
+};
 
 const Notifications = () => {
   const { theme } = useTheme();
@@ -29,45 +32,45 @@ const Notifications = () => {
 
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [filter, setFilter] = useState('ALL'); // ALL, UNREAD, READ
 
-  const loadNotifications = async () => {
+  const loadNotifications = useCallback(async () => {
     if (!user) return;
     setLoading(true);
+    setError('');
     try {
       const actualUserId = user.userId || user.id;
       const data = await getUserNotifications(actualUserId);
       setNotifications(data || []);
     } catch (err) {
       console.error('Error fetching notifications:', err);
-      // Fallback notifications for demo/offline
-      setNotifications([
-        { notificationId: 1, message: "Welcome to HealthCare+! Set up your bio profile to get started.", isRead: false, createdAt: new Date().toISOString() },
-        { notificationId: 2, message: "Consultation schedule created with Dr. Practitioner on Friday.", isRead: true, createdAt: new Date(Date.now() - 3600000 * 2).toISOString() }
-      ]);
+      setError(err.response?.data?.message || 'Unable to load notifications from server.');
+      setNotifications([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     loadNotifications();
-  }, [user]);
+  }, [loadNotifications]);
 
   const handleMarkAsRead = async (id) => {
+    setError('');
     try {
       await markNotificationAsRead(id);
       await loadNotifications();
       await invalidate();
     } catch (err) {
       console.error(err);
-      // fallback
-      setNotifications(prev => prev.map(n => n.notificationId === id ? { ...n, isRead: true } : n));
+      setError(err.response?.data?.message || 'Failed to mark notification as read.');
     }
   };
 
   const handleMarkAllAsRead = async () => {
     if (!user) return;
+    setError('');
     try {
       const actualUserId = user.userId || user.id;
       await markAllNotificationsAsRead(actualUserId);
@@ -75,8 +78,7 @@ const Notifications = () => {
       await invalidate();
     } catch (err) {
       console.error(err);
-      // fallback
-      setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+      setError(err.response?.data?.message || 'Failed to mark all notifications as read.');
     }
   };
 
@@ -165,6 +167,11 @@ const Notifications = () => {
                 ))}
               </div>
 
+              {error && (
+                <div style={{ padding: '14px 20px', borderRadius: 14, background: 'rgba(239,68,68,0.1)', color: '#ef4444', fontWeight: 700, marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <AlertCircle size={18} /> {error}
+                </div>
+              )}
               {/* Notifications List */}
               {loading ? (
                 <div style={{ textAlign: 'center', padding: "60px" }}>

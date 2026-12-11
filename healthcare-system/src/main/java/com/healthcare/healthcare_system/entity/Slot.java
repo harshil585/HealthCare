@@ -6,7 +6,10 @@ import java.time.LocalTime;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "Slots")
+@Table(
+    name = "slots",
+    uniqueConstraints = @UniqueConstraint(name = "uk_slots_doctor_date_start", columnNames = {"doctor_id", "slot_date", "start_time"})
+)
 public class Slot {
 
     @Id
@@ -31,6 +34,9 @@ public class Slot {
 
     @Column(name = "reserved_until")
     private LocalDateTime reservedUntil;
+
+    @Column(name = "reserved_by_email")
+    private String reservedByEmail;
 
     @ManyToOne
     @JoinColumn(name = "doctor_id")
@@ -109,5 +115,13 @@ public class Slot {
 
     public void setReservedUntil(LocalDateTime reservedUntil) {
         this.reservedUntil = reservedUntil;
+    }
+
+    public String getReservedByEmail() {
+        return reservedByEmail;
+    }
+
+    public void setReservedByEmail(String reservedByEmail) {
+        this.reservedByEmail = reservedByEmail;
     }
 }

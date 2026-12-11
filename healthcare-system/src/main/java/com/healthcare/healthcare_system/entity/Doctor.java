@@ -60,6 +60,19 @@ public class Doctor {
     @Column(name = "review_count")
     private Integer reviewCount = 0;
 
+    @Column(name = "is_active")
+    private Boolean isActive = true;
+
+    @PrePersist
+    public void prePersist() {
+        if (this.isActive == null) {
+            this.isActive = true;
+        }
+        if (this.status == null) {
+            this.status = Status.PENDING;
+        }
+    }
+
     public enum Status {
         PENDING,
         APPROVED,
@@ -194,5 +207,13 @@ public class Doctor {
 
     public void setReviewCount(Integer reviewCount) {
         this.reviewCount = reviewCount;
+    }
+
+    public Boolean getIsActive() {
+        return isActive;
+    }
+
+    public void setIsActive(Boolean isActive) {
+        this.isActive = isActive;
     }
 }

@@ -34,7 +34,7 @@ services:
       - key: TWILIO_MODE
         value: simulated
       - key: SEED_DB
-        value: "true"
+        value: "false"
 
 databases:
   - name: healthcare-db

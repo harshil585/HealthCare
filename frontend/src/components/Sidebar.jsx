@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import {
   LayoutDashboard, Building2, Stethoscope, CalendarCheck,
-  UserCircle, LogOut, Clock, Settings, HeartPulse, Bell
+  UserCircle, LogOut, Clock, Settings, HeartPulse, Bell, Users
 } from 'lucide-react';
 
 const Sidebar = () => {
@@ -16,7 +16,9 @@ const Sidebar = () => {
     { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
     { name: 'Hospitals', path: '/admin/hospitals', icon: Building2 },
     { name: 'Specializations', path: '/admin/specializations', icon: Stethoscope },
-    { name: 'Verify Doctors', path: '/admin/verify-doctors', icon: UserCircle },
+    { name: 'Doctors', path: '/admin/verify-doctors', icon: UserCircle },
+    { name: 'Patients', path: '/admin/patients', icon: Users },
+    { name: 'Appointments', path: '/admin/appointments', icon: CalendarCheck },
   ];
   const doctorLinks = [
     { name: 'Dashboard', path: '/doctor/dashboard', icon: LayoutDashboard },
@@ -66,9 +68,9 @@ const Sidebar = () => {
           const isActive = location.pathname === link.path;
           
           let badge = null;
-          if (link.name === 'Verify Doctors' && adminStats?.pendingDoctors > 0) {
+          if ((link.name === 'Verify Doctors' || link.name === 'Doctors') && adminStats?.pendingDoctors > 0) {
             badge = adminStats.pendingDoctors;
-          } else if (link.name === 'Appointments' && doctorStats?.activeQueue > 0) {
+          } else if (link.name === 'Appointments' && user.role === 'DOCTOR' && doctorStats?.activeQueue > 0) {
             badge = doctorStats.activeQueue;
           } else if (link.name === 'My Activity' && patientStats?.upcoming > 0) {
             badge = patientStats.upcoming;

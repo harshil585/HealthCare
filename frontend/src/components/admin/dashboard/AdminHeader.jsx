@@ -1,14 +1,9 @@
 import { Bell, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
-import { mockAdmin, mockAdminNotifications } from '../../../mockData/adminDashboardData';
+import { mockAdmin } from '../../../mockData/adminDashboardData';
 
 const AdminHeader = () => {
   const { theme, toggleTheme } = useTheme();
-  const unreadCount = mockAdminNotifications.filter(n => !n.read).length;
-  const today = new Date().toLocaleDateString('en-US', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-  });
-
   const firstName = mockAdmin.name.split(' ')[0];
 
   return (

@@ -1,10 +1,13 @@
 package com.healthcare.healthcare_system.controller;
 
+import com.healthcare.healthcare_system.dto.AppointmentDTO;
 import com.healthcare.healthcare_system.entity.Appointment;
 import com.healthcare.healthcare_system.service.AppointmentService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -16,70 +19,90 @@ public class AppointmentController {
     @Autowired
     private AppointmentService appointmentService;
 
-    // 🔥 BOOK
+    // BOOK
     @PostMapping("/book")
-    public Appointment book(@RequestParam Long patientId,
-                            @RequestParam Long doctorId,
-                            @RequestParam Long slotId,
-                            @RequestParam(required = false) String symptoms,
-                            @RequestParam(required = false) String medicalHistoryPdf) {
+    public AppointmentDTO book(@RequestParam Long patientId,
+                               @RequestParam Long doctorId,
+                               @RequestParam Long slotId,
+                               @RequestParam(required = false) String symptoms,
+                               @RequestParam(required = false) String medicalHistoryPdf) {
 
-        return appointmentService.bookAppointment(patientId, doctorId, slotId, symptoms, medicalHistoryPdf);
+        return AppointmentDTO.fromEntity(appointmentService.bookAppointment(patientId, doctorId, slotId, symptoms, medicalHistoryPdf));
     }
 
-    // 🔥 CANCEL
+    // CANCEL
     @DeleteMapping("/{id}")
-    public Appointment cancel(@PathVariable Long id) {
-        return appointmentService.cancelAppointment(id);
+    public AppointmentDTO cancel(@PathVariable Long id) {
+        return AppointmentDTO.fromEntity(appointmentService.cancelAppointment(id));
     }
 
-    // 🔥 VIEW PATIENT
+    // VIEW PATIENT
     @GetMapping("/patient/{patientId}")
-    public List<Appointment> getPatient(@PathVariable Long patientId) {
-        return appointmentService.getPatientAppointments(patientId);
+    public List<AppointmentDTO> getPatient(@PathVariable Long patientId) {
+        return appointmentService.getPatientAppointments(patientId).stream()
+                .map(AppointmentDTO::fromEntity)
+                .toList();
     }
 
-    // 🔥 VIEW DOCTOR
+    // VIEW DOCTOR
     @GetMapping("/doctor/{doctorId}")
-    public List<Appointment> getDoctor(@PathVariable Long doctorId) {
-        return appointmentService.getDoctorAppointments(doctorId);
+    public List<AppointmentDTO> getDoctor(@PathVariable Long doctorId) {
+        return appointmentService.getDoctorAppointments(doctorId).stream()
+                .map(AppointmentDTO::fromEntity)
+                .toList();
     }
 
-    // 🔥 COMPLETE
+    // COMPLETE
     @PutMapping("/{id}/complete")
-    public Appointment complete(@PathVariable Long id) {
-        return appointmentService.completeAppointment(id);
+    public AppointmentDTO complete(@PathVariable Long id) {
+        return AppointmentDTO.fromEntity(appointmentService.completeAppointment(id));
     }
 
-    // 🔥 VIEW ALL (ADMIN)
+    // VIEW ALL (ADMIN)
     @GetMapping
-    public List<Appointment> getAllAppointments() {
-        return appointmentService.getAllAppointments();
+    public List<AppointmentDTO> getAllAppointments() {
+        return appointmentService.getAllAppointments().stream()
+                .map(AppointmentDTO::fromEntity)
+                .toList();
     }
 
-    // 🔥 VIEW UPCOMING (DOCTOR)
+    // ADMIN STATUS UPDATE
+    @PutMapping("/{id}/status")
+    public AppointmentDTO updateStatus(@PathVariable Long id, @RequestParam String status) {
+        Appointment.Status parsed;
+        try {
+            parsed = Appointment.Status.valueOf(status.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid appointment status: " + status);
+        }
+        return AppointmentDTO.fromEntity(appointmentService.updateAppointmentStatusByAdmin(id, parsed));
+    }
+
+    // VIEW UPCOMING (DOCTOR)
     @GetMapping("/doctor/{doctorId}/upcoming")
-    public List<Appointment> getUpcomingAppointments(@PathVariable Long doctorId) {
-        return appointmentService.getUpcomingAppointments(doctorId);
+    public List<AppointmentDTO> getUpcomingAppointments(@PathVariable Long doctorId) {
+        return appointmentService.getUpcomingAppointments(doctorId).stream()
+                .map(AppointmentDTO::fromEntity)
+                .toList();
     }
 
-    // 🔥 RESCHEDULE
+    // RESCHEDULE
     @PutMapping("/{id}/reschedule")
-    public Appointment reschedule(
-            @PathVariable Long id, 
+    public AppointmentDTO reschedule(
+            @PathVariable Long id,
             @RequestParam Long newSlotId) {
-        return appointmentService.rescheduleAppointment(id, newSlotId);
+        return AppointmentDTO.fromEntity(appointmentService.rescheduleAppointment(id, newSlotId));
     }
 
-    // 🔥 UPDATE MEETING URL
+    // UPDATE MEETING URL
     @PutMapping("/{id}/meeting")
-    public Appointment updateMeetingUrl(@PathVariable Long id, @RequestParam String meetingUrl) {
-        return appointmentService.updateMeetingUrl(id, meetingUrl);
+    public AppointmentDTO updateMeetingUrl(@PathVariable Long id, @RequestParam String meetingUrl) {
+        return AppointmentDTO.fromEntity(appointmentService.updateMeetingUrl(id, meetingUrl));
     }
 
-    // 🔥 UPDATE SUMMARY
+    // UPDATE SUMMARY
     @PutMapping("/{id}/summary")
-    public Appointment updateSummary(@PathVariable Long id, @RequestBody String summary) {
-        return appointmentService.updateSummary(id, summary);
+    public AppointmentDTO updateSummary(@PathVariable Long id, @RequestBody String summary) {
+        return AppointmentDTO.fromEntity(appointmentService.updateSummary(id, summary));
     }
 }

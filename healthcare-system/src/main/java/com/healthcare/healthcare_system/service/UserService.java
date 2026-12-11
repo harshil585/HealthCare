@@ -57,9 +57,15 @@ public class UserService implements UserDetailsService {
             logger.debug("User {} is a Google OAuth user — using placeholder password for Spring Security", email);
         }
 
+        boolean enabled = !Boolean.FALSE.equals(user.getIsActive());
+
         return new org.springframework.security.core.userdetails.User(
                 user.getEmail(),
                 password,
+                enabled,
+                true,
+                true,
+                true,
                 Collections.singletonList(new SimpleGrantedAuthority(roleName))
         );
     }

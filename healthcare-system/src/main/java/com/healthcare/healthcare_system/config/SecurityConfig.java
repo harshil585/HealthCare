@@ -51,6 +51,7 @@ public class SecurityConfig {
                 .requestMatchers("/auth/**").permitAll()
 
                 // 2. Public Read Endpoints (GET doctors, hospitals, specializations)
+                .requestMatchers(HttpMethod.GET, "/doctor/user/**").authenticated()
                 .requestMatchers(HttpMethod.GET, "/doctor", "/doctor/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/hospital", "/hospital/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/specialization", "/specialization/**").permitAll()
@@ -59,30 +60,36 @@ public class SecurityConfig {
                 .requestMatchers("/health", "/actuator/health").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-resources/**").permitAll()
 
-                // 4. Admin Only: Doctor approval/rejection, verification, hospital/specialization CRUD, debug endpoints
+                // 4. Admin Only: Doctor CRUD/approval/activation, patient list, hospital/specialization CRUD, debug endpoints
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 .requestMatchers("/debug/**", "/test").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/doctor/*/approve", "/doctor/*/reject").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/doctor").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/doctor/*/approve", "/doctor/*/reject", "/doctor/*/activate", "/doctor/*/deactivate").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/patient").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/hospital/**", "/specialization/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/hospital/**", "/specialization/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/hospital/**", "/specialization/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/appointment").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/appointment/*/status").hasRole("ADMIN")
 
-                // 5. Doctor Role: Availability and slot management
-                .requestMatchers(HttpMethod.POST, "/slot", "/slot/batch", "/slot/availability/**").hasAnyRole("DOCTOR", "ADMIN")
+                // 5. Doctor Role: Profile edit, availability, slot management, clinical actions
+                .requestMatchers(HttpMethod.PUT, "/doctor/*").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/slot", "/slot/batch", "/slot/availability/**", "/slot/blocked-dates/**").hasAnyRole("DOCTOR", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/slot/**").hasAnyRole("DOCTOR", "ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/slot/**").hasAnyRole("DOCTOR", "ADMIN")
-                .requestMatchers(HttpMethod.GET, "/slot/availability/**").hasAnyRole("DOCTOR", "ADMIN")
-                .requestMatchers(HttpMethod.GET, "/appointment/doctor/*/upcoming").hasAnyRole("DOCTOR", "ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/appointment/*/complete").hasAnyRole("DOCTOR", "ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/appointment/*/summary").hasAnyRole("DOCTOR", "ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/appointment/*/meeting").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/slot/availability/**", "/slot/blocked-dates/**").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/appointment/doctor/**").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/appointment/*/complete", "/appointment/*/summary", "/appointment/*/meeting").hasAnyRole("DOCTOR", "ADMIN")
 
-                // 6. Patient Role: Booking & slot reservation
+                // 6. Patient Role: Booking, slot reservation, reviews
                 .requestMatchers(HttpMethod.POST, "/appointment/book").hasAnyRole("PATIENT", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/slot/*/reserve", "/slot/*/release").hasAnyRole("PATIENT", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/review/add").hasAnyRole("PATIENT", "ADMIN")
 
-                // 7. All other endpoints require a valid authenticated JWT
+                // 7. Admin/Doctor only manual notification dispatch
+                .requestMatchers(HttpMethod.POST, "/integration/notify").hasAnyRole("DOCTOR", "ADMIN")
+
+                // 8. All other endpoints require a valid authenticated JWT
                 .anyRequest().authenticated()
             );
         }

@@ -1,6 +1,6 @@
 package com.healthcare.healthcare_system.controller;
 
-import com.healthcare.healthcare_system.entity.Review;
+import com.healthcare.healthcare_system.dto.ReviewDTO;
 import com.healthcare.healthcare_system.service.ReviewService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,20 +17,24 @@ public class ReviewController {
     private ReviewService reviewService;
 
     @PostMapping("/add")
-    public Review addReview(@RequestParam Long patientId,
-                            @RequestParam Long doctorId,
-                            @RequestParam Integer rating,
-                            @RequestParam(required = false) String reviewText) {
-        return reviewService.addReview(patientId, doctorId, rating, reviewText);
+    public ReviewDTO addReview(@RequestParam Long patientId,
+                               @RequestParam Long doctorId,
+                               @RequestParam Integer rating,
+                               @RequestParam(required = false) String reviewText) {
+        return ReviewDTO.fromEntity(reviewService.addReview(patientId, doctorId, rating, reviewText));
     }
 
     @GetMapping("/doctor/{doctorId}")
-    public List<Review> getDoctorReviews(@PathVariable Long doctorId) {
-        return reviewService.getReviewsForDoctor(doctorId);
+    public List<ReviewDTO> getDoctorReviews(@PathVariable Long doctorId) {
+        return reviewService.getReviewsForDoctor(doctorId).stream()
+                .map(ReviewDTO::fromEntity)
+                .toList();
     }
 
     @GetMapping("/patient/{patientId}")
-    public List<Review> getPatientReviews(@PathVariable Long patientId) {
-        return reviewService.getReviewsByPatient(patientId);
+    public List<ReviewDTO> getPatientReviews(@PathVariable Long patientId) {
+        return reviewService.getReviewsByPatient(patientId).stream()
+                .map(ReviewDTO::fromEntity)
+                .toList();
     }
 }

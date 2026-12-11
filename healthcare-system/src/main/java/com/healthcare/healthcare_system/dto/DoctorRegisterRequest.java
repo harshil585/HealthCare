@@ -1,15 +1,36 @@
 package com.healthcare.healthcare_system.dto;
 
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 public class DoctorRegisterRequest {
 
+    @NotBlank(message = "Name is required")
+    @Size(min = 2, max = 100, message = "Name must be between 2 and 100 characters")
     private String name;
+
+    @NotBlank(message = "Email is required")
+    @Email(message = "Invalid email format")
     private String email;
+
+    @NotBlank(message = "Password is required")
+    @Size(min = 6, max = 100, message = "Password must be at least 6 characters")
     private String password;
+
     private String phone;
 
+    @NotBlank(message = "Specialization is required")
     private String specializationName;
+
+    @NotBlank(message = "Hospital name is required")
     private String hospitalName;
+
+    @Min(value = 0, message = "Experience years must be 0 or greater")
     private Integer experienceYears;
+
+    @NotBlank(message = "License number is required")
     private String licenseNumber;
 
     // GETTERS & SETTERS

@@ -176,6 +176,27 @@ public class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("Register patient with invalid negative age throws 400 Bad Request")
+    void testRegisterPatient_InvalidAge() {
+        PatientRegisterRequest request = new PatientRegisterRequest();
+        request.setName("Alice");
+        request.setEmail("alice.badage@test.com");
+        request.setPassword("password123");
+        request.setAge("-5");
+        request.setGender("FEMALE");
+
+        when(userRepository.findByEmail("alice.badage@test.com")).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> {
+            authService.registerPatient(request);
+        });
+
+        assertEquals(400, ex.getStatusCode().value());
+        verify(userRepository, never()).save(any(User.class));
+        verify(patientRepository, never()).save(any(Patient.class));
+    }
+
+    @Test
     @DisplayName("Register doctor creates User and Doctor profile with PENDING status")
     void testRegisterDoctor_Success() {
         DoctorRegisterRequest request = new DoctorRegisterRequest();

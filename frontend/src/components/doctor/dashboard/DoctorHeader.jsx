@@ -1,14 +1,9 @@
 import { Bell, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
-import { mockDoctor, mockDoctorNotifications } from '../../../mockData/doctorDashboardData';
+import { mockDoctor } from '../../../mockData/doctorDashboardData';
 
 const DoctorHeader = () => {
   const { theme, toggleTheme } = useTheme();
-  const unreadCount = mockDoctorNotifications.filter(n => !n.read).length;
-  const today = new Date().toLocaleDateString('en-US', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-  });
-
   const firstName = mockDoctor.name.replace('Dr. ', '');
 
   return (

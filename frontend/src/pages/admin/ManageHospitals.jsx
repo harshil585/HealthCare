@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
 import { Plus, Edit2, Trash2, Building2, X, Save, Search, AlertCircle, CheckCircle } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -94,8 +93,7 @@ const ManageHospitals = () => {
       <main style={{ flex: 1, padding: "60px 40px", position: 'relative', zIndex: 10 }}>
         {/* Toast */}
         {message.text && (
-          <motion.div 
-            initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}
+          <div 
             style={{
               position: 'fixed', top: 30, right: 30, zIndex: 100,
               padding: '16px 24px', borderRadius: 16, fontWeight: 700,
@@ -106,7 +104,7 @@ const ManageHospitals = () => {
             }}
           >
             {message.type === 'success' ? <CheckCircle size={18} /> : <AlertCircle size={18} />} {message.text}
-          </motion.div>
+          </div>
         )}
 
         {/* Header */}
@@ -129,8 +127,7 @@ const ManageHospitals = () => {
 
         {/* Form Container */}
         {showForm && (
-          <motion.form 
-            initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}
+          <form 
             onSubmit={handleSubmit}
             style={{ background: surface, border: `1px solid ${border}`, borderRadius: 28, padding: 32, marginBottom: 40, boxShadow: '0 20px 45px rgba(0,0,0,0.02)' }}
           >
@@ -185,7 +182,7 @@ const ManageHospitals = () => {
             >
               <Save size={18} /> {processing ? 'Saving...' : (editing ? 'Update Facility' : 'Register Facility')}
             </button>
-          </motion.form>
+          </form>
         )}
 
         {/* Search Bar */}

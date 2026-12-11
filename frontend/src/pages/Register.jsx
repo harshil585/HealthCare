@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { registerPatient, registerDoctor, googleLogin } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -13,8 +13,8 @@ const Register = () => {
     name: '',
     email: '',
     password: '',
-    address: '',
-    city: '',
+    age: '',
+    gender: 'MALE',
     contactNumber: '',
     role: 'PATIENT',
     specializationName: '',
@@ -27,6 +27,54 @@ const Register = () => {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const googleBtnRef = useRef(null);
+
+  // Handle Google OAuth response
+  const handleGoogleResponse = useCallback(async (response) => {
+    if (!response.credential) {
+      setError('Google Sign-Up failed. Please try again.');
+      return;
+    }
+
+    setGoogleLoading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      const result = await googleLogin(response.credential, formData.role);
+      const userData = result.user || result;
+
+      if (userData.userId && !userData.id) {
+        userData.id = userData.userId;
+      }
+
+      const userRole = userData.role || 'PATIENT';
+      userData.role = userRole;
+
+      if (!result.token) {
+        setError('Google registration failed: missing token from server.');
+        return;
+      }
+
+      // Auto-login after Google registration
+      login(userData, result.token);
+
+      setSuccess('Account created with Google! Redirecting...');
+      setTimeout(() => {
+        if (userRole === 'ADMIN') {
+          navigate('/admin/dashboard');
+        } else if (userRole === 'DOCTOR') {
+          navigate('/doctor/dashboard');
+        } else {
+          navigate('/patient/dashboard');
+        }
+      }, 1000);
+    } catch (err) {
+      console.error('Google registration error:', err);
+      setError(err.response?.data?.message || 'Google Sign-Up failed. Please try again.');
+    } finally {
+      setGoogleLoading(false);
+    }
+  }, [formData.role, login, navigate]);
 
   // Initialize Google Sign-In button
   useEffect(() => {
@@ -57,50 +105,7 @@ const Register = () => {
 
     const timer = setTimeout(initGoogleSignIn, 500);
     return () => clearTimeout(timer);
-  }, []);
-
-  // Handle Google OAuth response
-  const handleGoogleResponse = async (response) => {
-    if (!response.credential) {
-      setError('Google Sign-Up failed. Please try again.');
-      return;
-    }
-
-    setGoogleLoading(true);
-    setError('');
-    setSuccess('');
-
-    try {
-      const result = await googleLogin(response.credential, formData.role);
-      const userData = result.user || result;
-
-      if (userData.userId && !userData.id) {
-        userData.id = userData.userId;
-      }
-
-      const userRole = userData.role || 'PATIENT';
-      userData.role = userRole;
-
-      // Auto-login after Google registration
-      login(userData, result.token || 'mock-jwt-token');
-
-      setSuccess('Account created with Google! Redirecting...');
-      setTimeout(() => {
-        if (userRole === 'ADMIN') {
-          navigate('/admin/dashboard');
-        } else if (userRole === 'DOCTOR') {
-          navigate('/doctor/dashboard');
-        } else {
-          navigate('/patient/dashboard');
-        }
-      }, 1000);
-    } catch (err) {
-      console.error('Google registration error:', err);
-      setError(err.response?.data?.message || 'Google Sign-Up failed. Please try again.');
-    } finally {
-      setGoogleLoading(false);
-    }
-  };
+  }, [handleGoogleResponse]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -124,7 +129,14 @@ const Register = () => {
           licenseNumber: formData.licenseNumber
         });
       } else {
-        await registerPatient({ name: formData.name, email: formData.email, password: formData.password, phone: formData.contactNumber, age: 30, gender: 'OTHER' });
+        await registerPatient({
+          name: formData.name,
+          email: formData.email,
+          password: formData.password,
+          phone: formData.contactNumber,
+          age: formData.age || '30',
+          gender: formData.gender || 'OTHER'
+        });
       }
       setSuccess('Registration successful! Redirecting to login...');
       setTimeout(() => navigate('/login'), 2000);
@@ -221,12 +233,16 @@ const Register = () => {
           {formData.role === 'PATIENT' && (
             <div className="form-group-row">
               <div className="input-group">
-                <label>Address</label>
-                <input type="text" name="address" id="register-address" className="input-control" placeholder="123 Health St" value={formData.address} onChange={handleChange} required />
+                <label>Age</label>
+                <input type="number" name="age" id="register-age" className="input-control" placeholder="e.g. 28" min="0" max="150" value={formData.age} onChange={handleChange} required />
               </div>
               <div className="input-group">
-                <label>City</label>
-                <input type="text" name="city" id="register-city" className="input-control" placeholder="New York" value={formData.city} onChange={handleChange} required />
+                <label>Gender</label>
+                <select name="gender" id="register-gender" className="input-control" value={formData.gender} onChange={handleChange}>
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="OTHER">Other</option>
+                </select>
               </div>
             </div>
           )}

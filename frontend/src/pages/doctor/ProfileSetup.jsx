@@ -1,9 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { 
-  Save, User, Mail, Phone, Camera, Shield, 
-  MapPin, Stethoscope, Star, CheckCircle2, 
-  Activity, Zap, Search, Bell, Sun, Moon, RefreshCw
+  Save, Shield, RefreshCw
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -11,16 +9,19 @@ import { useData } from '../../context/DataContext';
 import { updateDoctorProfile } from '../../services/api';
 import FloatingMedicalBg from '../../components/patient/dashboard/FloatingMedicalBg';
 
-const FadeUp = ({ children, delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
-  >
-    {children}
-  </motion.div>
-);
+const FadeUp = ({ children, delay = 0 }) => {
+  const MotionDiv = motion.div;
+  return (
+    <MotionDiv
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </MotionDiv>
+  );
+};
 
 const SectionTitle = ({ text, muted }) => (
   <div className="mb-12 text-center">
@@ -45,6 +46,9 @@ const ProfileSetup = () => {
     specialization: '',
     experience: '',
     hospital: '',
+    consultationFee: '',
+    qualification: '',
+    languages: '',
     documentUrl: '',
     about: 'Dedicated medical professional focused on optimal patient outcomes.'
   });
@@ -55,9 +59,12 @@ const ProfileSetup = () => {
       setFormData({
         name: doctor?.user?.name || user?.name || '',
         email: doctor?.user?.email || user?.email || '',
-        specialization: doctor?.specialization?.name || 'General Practitioner',
-        experience: doctor?.experienceYears || '0',
-        hospital: doctor?.hospital?.name || 'City Medical Nexus',
+        specialization: doctor?.specialization?.name || 'General Physician',
+        experience: doctor?.experienceYears ?? '0',
+        hospital: doctor?.hospital?.name || '',
+        consultationFee: doctor?.consultationFee ?? '',
+        qualification: doctor?.qualification || '',
+        languages: doctor?.languages || '',
         documentUrl: doctor?.documentUrl || '',
         about: doctor?.biography || doctor?.about || 'Dedicated medical professional focused on optimal patient outcomes.'
       });
@@ -83,6 +90,9 @@ const ProfileSetup = () => {
         specializationName: formData.specialization,
         hospitalName: formData.hospital,
         experienceYears: parseInt(formData.experience) || 0,
+        consultationFee: formData.consultationFee !== '' ? parseInt(formData.consultationFee, 10) : null,
+        qualification: formData.qualification || null,
+        languages: formData.languages || null,
         documentUrl: formData.documentUrl || null,
         biography: formData.about
       });
@@ -129,9 +139,6 @@ const ProfileSetup = () => {
                 <div style={{ width: 140, height: 140, borderRadius: 48, background: "rgba(255,255,255,0.1)", backdropFilter: 'blur(20px)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 50, fontWeight: 900, border: '2px solid rgba(255,255,255,0.2)' }}>
                   {(formData.name || 'DR').substring(0, 2).toUpperCase()}
                 </div>
-                <button style={{ position: 'absolute', bottom: -10, right: -10, width: 44, height: 44, borderRadius: 14, background: '#fff', color: accent, border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 20px rgba(0,0,0,0.1)', cursor: 'pointer' }}>
-                  <Camera size={20} />
-                </button>
               </div>
 
               <p style={{ textTransform: 'uppercase', letterSpacing: '0.4em', fontWeight: 900, fontSize: 13, marginBottom: 20, opacity: 0.8 }}>Identity Portal</p>
@@ -224,6 +231,41 @@ const ProfileSetup = () => {
                     />
                   </div>
 
+                  <div>
+                    <label style={{ fontSize: 11, fontWeight: 800, color: muted, textTransform: 'uppercase', letterSpacing: '0.2em', display: 'block', marginBottom: 15 }}>Consultation Fee</label>
+                    <input
+                      type="number"
+                      name="consultationFee"
+                      min="0"
+                      value={formData.consultationFee}
+                      onChange={handleChange}
+                      placeholder="e.g. 500"
+                      style={{ width: "100%", padding: "20px 24px", background: dark ? "rgba(255,255,255,0.03)" : "#f8fafc", border: `1px solid ${border}`, borderRadius: 16, color: textCol, fontSize: 16, fontWeight: 600, outline: 'none' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: 11, fontWeight: 800, color: muted, textTransform: 'uppercase', letterSpacing: '0.2em', display: 'block', marginBottom: 15 }}>Qualification & Languages</label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                      <input
+                        type="text"
+                        name="qualification"
+                        value={formData.qualification}
+                        onChange={handleChange}
+                        placeholder="e.g. MD, MBBS"
+                        style={{ width: "100%", padding: "20px 24px", background: dark ? "rgba(255,255,255,0.03)" : "#f8fafc", border: `1px solid ${border}`, borderRadius: 16, color: textCol, fontSize: 16, fontWeight: 600, outline: 'none' }}
+                      />
+                      <input
+                        type="text"
+                        name="languages"
+                        value={formData.languages}
+                        onChange={handleChange}
+                        placeholder="e.g. English, Hindi"
+                        style={{ width: "100%", padding: "20px 24px", background: dark ? "rgba(255,255,255,0.03)" : "#f8fafc", border: `1px solid ${border}`, borderRadius: 16, color: textCol, fontSize: 16, fontWeight: 600, outline: 'none' }}
+                      />
+                    </div>
+                  </div>
+
                   <div style={{ gridColumn: 'span 2', spaceY: 10 }}>
                     <label style={{ fontSize: 11, fontWeight: 800, color: muted, textTransform: 'uppercase', letterSpacing: '0.2em', display: 'block', marginBottom: 15 }}>Clinical Biography</label>
                     <textarea 
@@ -234,26 +276,17 @@ const ProfileSetup = () => {
                     />
                   </div>
 
-                  {/* Document Upload Simulation */}
+                  {/* Document URL */}
                   <div style={{ gridColumn: 'span 2', borderTop: `1px solid ${border}`, paddingTop: 40, marginTop: 10 }}>
-                    <label style={{ fontSize: 11, fontWeight: 800, color: muted, textTransform: 'uppercase', letterSpacing: '0.2em', display: 'block', marginBottom: 15 }}>Medical Credentials & License Document</label>
-                    <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-                      <input 
-                        type="text" 
-                        name="documentUrl" 
-                        placeholder="e.g. https://res.cloudinary.com/demo/image/upload/sample_medical_license.pdf"
-                        value={formData.documentUrl} 
-                        onChange={handleChange}
-                        style={{ flex: 1, padding: "20px 24px", background: dark ? "rgba(255,255,255,0.03)" : "#f8fafc", border: `1px solid ${border}`, borderRadius: 16, color: textCol, fontSize: 15, fontWeight: 600, outline: 'none' }}
-                      />
-                      <button 
-                        type="button"
-                        onClick={() => setFormData({ ...formData, documentUrl: 'https://res.cloudinary.com/demo/image/upload/sample_medical_license.pdf' })}
-                        style={{ padding: '20px 24px', background: `${accent}15`, color: accent, border: `1px solid ${accent}30`, borderRadius: 16, fontWeight: 900, fontSize: 14, cursor: 'pointer', transition: 'all 0.2s' }}
-                      >
-                        Insert Demo License
-                      </button>
-                    </div>
+                    <label style={{ fontSize: 11, fontWeight: 800, color: muted, textTransform: 'uppercase', letterSpacing: '0.2em', display: 'block', marginBottom: 15 }}>Medical Credentials & License Document URL</label>
+                    <input 
+                      type="url" 
+                      name="documentUrl" 
+                      placeholder="https://example.com/your-medical-license.pdf"
+                      value={formData.documentUrl} 
+                      onChange={handleChange}
+                      style={{ width: "100%", padding: "20px 24px", background: dark ? "rgba(255,255,255,0.03)" : "#f8fafc", border: `1px solid ${border}`, borderRadius: 16, color: textCol, fontSize: 15, fontWeight: 600, outline: 'none' }}
+                    />
                     {formData.documentUrl && (
                       <p style={{ fontSize: 13, color: '#10b981', fontWeight: 700, marginTop: 10 }}>
                         ✓ Document attached. Click "Update Credentials" to save.

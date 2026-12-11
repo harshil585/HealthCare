@@ -1,26 +1,28 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { 
-  CalendarCheck, Clock, MapPin, XCircle, ChevronRight, 
-  Filter, Search, Calendar, Video, Activity,
-  CheckCircle2, AlertCircle, RefreshCw, Star, User
+  CalendarCheck, Clock,
+  Search, Video, Activity,
+  CheckCircle2, AlertCircle
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
-import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { cancelAppointment, completeAppointment, updateAppointmentSummary } from '../../services/api';
 import FloatingMedicalBg from '../../components/patient/dashboard/FloatingMedicalBg';
 
-const FadeUp = ({ children, delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
-  >
-    {children}
-  </motion.div>
-);
+const FadeUp = ({ children, delay = 0 }) => {
+  const MotionDiv = motion.div;
+  return (
+    <MotionDiv
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </MotionDiv>
+  );
+};
 
 const SectionTitle = ({ text, muted }) => (
   <div className="mb-12 text-center">
@@ -34,14 +36,15 @@ const SectionTitle = ({ text, muted }) => (
 const AppointmentsList = () => {
   const [activeTab, setActiveTab] = useState('Active');
   const { theme } = useTheme();
-  const { user } = useAuth();
-  const { appointments, loading, invalidate, doctor } = useData();
+  const { appointments, invalidate, doctor } = useData();
   const dark = theme === 'dark';
 
   const [summaryApptId, setSummaryApptId] = useState(null);
   const [summaryPatientName, setSummaryPatientName] = useState('');
   const [summaryText, setSummaryText] = useState('');
   const [submittingSummary, setSubmittingSummary] = useState(false);
+  const [recordAppt, setRecordAppt] = useState(null);
+  const [actionError, setActionError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   const mappedAppts = (appointments || []).map(a => ({
@@ -65,6 +68,7 @@ const AppointmentsList = () => {
   });
 
   const handleStatusChange = async (id, newStatus) => {
+    setActionError('');
     try {
       if (newStatus === 'CANCELLED') {
         await cancelAppointment(id);
@@ -74,6 +78,7 @@ const AppointmentsList = () => {
       await invalidate(); // Global refresh
     } catch (error) {
       console.error("Failed to update appointment status:", error);
+      setActionError(error.response?.data?.message || 'Failed to update appointment status.');
     }
   };
 
@@ -201,6 +206,11 @@ const AppointmentsList = () => {
           <FadeUp delay={0.2}>
             <div style={{ marginBottom: 400 }}>
               <SectionTitle text={`${activeTab} Sessions`} muted={muted} />
+              {actionError && (
+                <div style={{ marginBottom: 24, padding: '16px 24px', borderRadius: 16, background: 'rgba(239,68,68,0.1)', color: '#ef4444', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <AlertCircle size={18} /> {actionError}
+                </div>
+              )}
               <div style={{ display: "grid", gap: 30 }}>
                 {filteredAppointments.length > 0 ? filteredAppointments.map((app) => (
                   <div key={app.id} style={{ background: surface, border: `1px solid ${border}`, borderRadius: 40, padding: "40px", display: "flex", alignItems: "center", gap: 30 }}>
@@ -319,7 +329,7 @@ const AppointmentsList = () => {
                               Write Summary
                             </button>
                           )}
-                          <button style={{ padding: "18px 36px", background: "rgba(16,185,129,0.1)", color: accent, borderRadius: 16, border: "none", fontWeight: 800, cursor: 'pointer' }}>View Record</button>
+                          <button onClick={() => setRecordAppt(app)} style={{ padding: "18px 36px", background: "rgba(16,185,129,0.1)", color: accent, borderRadius: 16, border: "none", fontWeight: 800, cursor: 'pointer' }}>View Record</button>
                         </div>
                       )}
                       {app.status === 'CANCELLED' && (
@@ -381,6 +391,7 @@ const AppointmentsList = () => {
                     setSummaryText('');
                   } catch (err) {
                     console.error("Failed to submit summary:", err);
+                    setActionError(err.response?.data?.message || 'Failed to save consultation summary.');
                   } finally {
                     setSubmittingSummary(false);
                   }
@@ -391,6 +402,27 @@ const AppointmentsList = () => {
                 {submittingSummary ? 'Saving...' : 'Submit'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clinical Record Modal */}
+      {recordAppt && (
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+          <div style={{ background: surface, border: `1px solid ${border}`, borderRadius: 32, padding: '40px', maxWidth: 520, width: '90%' }}>
+            <h2 style={{ fontSize: 24, fontWeight: 900, marginBottom: 8 }}>Patient Clinical Record</h2>
+            <p style={{ color: muted, fontSize: 14, marginBottom: 24 }}>{recordAppt.patientName} · {recordAppt.date} at {recordAppt.time}</p>
+            <div style={{ display: 'grid', gap: 16, marginBottom: 24 }}>
+              <div style={{ padding: '16px', borderRadius: 16, background: dark ? '#0a0f1d' : '#f8fafc', border: `1px solid ${border}` }}>
+                <p style={{ fontSize: 11, fontWeight: 900, textTransform: 'uppercase', color: accent, marginBottom: 6 }}>Reported Symptoms</p>
+                <p style={{ fontSize: 14, margin: 0 }}>{recordAppt.symptoms || 'No symptoms recorded.'}</p>
+              </div>
+              <div style={{ padding: '16px', borderRadius: 16, background: dark ? '#0a0f1d' : '#f8fafc', border: `1px solid ${border}` }}>
+                <p style={{ fontSize: 11, fontWeight: 900, textTransform: 'uppercase', color: accent, marginBottom: 6 }}>Clinical Summary</p>
+                <p style={{ fontSize: 14, margin: 0 }}>{recordAppt.summary || 'No summary logged yet.'}</p>
+              </div>
+            </div>
+            <button onClick={() => setRecordAppt(null)} style={{ width: '100%', padding: '14px', background: accent, color: '#fff', borderRadius: 12, border: 'none', fontWeight: 800, cursor: 'pointer' }}>Close</button>
           </div>
         </div>
       )}

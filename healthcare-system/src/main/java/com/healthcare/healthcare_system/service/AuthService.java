@@ -29,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
@@ -76,6 +77,17 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
         }
 
+        // Prevent privilege escalation via self-registration
+        if (user.getRole() != null && !user.getRole().trim().isEmpty()) {
+            String requestedRole = user.getRole().trim().toUpperCase();
+            if ("ADMIN".equals(requestedRole) || (!"PATIENT".equals(requestedRole) && !"DOCTOR".equals(requestedRole))) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Self-registration is not permitted for role: " + user.getRole());
+            }
+            user.setRole(requestedRole);
+        } else {
+            user.setRole("PATIENT");
+        }
+
         // 🔐 IMPORTANT
         user.setPassword(passwordEncoder.encode(user.getPassword()));
 
@@ -86,10 +98,14 @@ public class AuthService {
     public AuthResponse login(LoginRequest request){
 
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
+
+        if (Boolean.FALSE.equals(user.getIsActive())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account is deactivated");
+        }
 
         if(!passwordEncoder.matches(request.getPassword(), user.getPassword())){
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid password");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
 
         String token = jwtUtil.generateToken(user.getEmail(), user.getRole());
@@ -98,6 +114,7 @@ public class AuthService {
 
 
     
+    @Transactional
     public UserDTO registerDoctor(DoctorRegisterRequest request) {
 
         Optional<User> existing = userRepository.findByEmail(request.getEmail());
@@ -164,6 +181,7 @@ public class AuthService {
         return new UserDTO(user);
     }
 
+    @Transactional
     public UserDTO registerPatient(PatientRegisterRequest request) {
 
         // check duplicate email
@@ -171,6 +189,27 @@ public class AuthService {
 
         if(existing.isPresent()){
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
+        }
+
+        // validate optional patient fields before persisting user
+        Integer parsedAge = null;
+        if (request.getAge() != null && !request.getAge().trim().isEmpty()) {
+            try {
+                parsedAge = Integer.parseInt(request.getAge().trim());
+                if (parsedAge < 0 || parsedAge > 150) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Age must be between 0 and 150");
+                }
+            } catch (NumberFormatException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Age must be a valid integer");
+            }
+        }
+        Patient.Gender parsedGender = null;
+        if (request.getGender() != null && !request.getGender().trim().isEmpty()) {
+            try {
+                parsedGender = Patient.Gender.valueOf(request.getGender().trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid gender value. Allowed: MALE, FEMALE, OTHER");
+            }
         }
 
         // create user
@@ -187,16 +226,8 @@ public class AuthService {
         Patient patient = new Patient();
         patient.setName(request.getName());
         patient.setPhone(request.getPhone());
-        if (request.getAge() != null && !request.getAge().trim().isEmpty()) {
-            try {
-                patient.setAge(Integer.parseInt(request.getAge().trim()));
-            } catch (NumberFormatException e) {
-                // Ignore or set to null
-            }
-        }
-        if (request.getGender() != null) {
-            patient.setGender(Patient.Gender.valueOf(request.getGender().toUpperCase()));
-        }
+        patient.setAge(parsedAge);
+        patient.setGender(parsedGender);
         patient.setUser(user);
 
         patientRepository.save(patient);
@@ -263,6 +294,9 @@ public class AuthService {
         Optional<User> existingByGoogleId = userRepository.findByGoogleId(googleId);
         if (existingByGoogleId.isPresent()) {
             User user = existingByGoogleId.get();
+            if (Boolean.FALSE.equals(user.getIsActive())) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account is deactivated");
+            }
             logger.info("Existing Google user found — logging in: {}", email);
 
             // Update profile picture if changed
@@ -279,6 +313,9 @@ public class AuthService {
         Optional<User> existingByEmail = userRepository.findByEmail(email);
         if (existingByEmail.isPresent()) {
             User user = existingByEmail.get();
+            if (Boolean.FALSE.equals(user.getIsActive())) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account is deactivated");
+            }
             logger.info("Existing email user found — linking Google account: {}", email);
 
             // Link Google account to existing user
@@ -306,19 +343,27 @@ public class AuthService {
         // No password for Google-only users
         newUser.setPassword(null);
 
-        // Default role is PATIENT unless specified
-        String role = (request.getRole() != null && !request.getRole().isEmpty())
-                ? request.getRole().toUpperCase() : "PATIENT";
+        // Default role is PATIENT unless explicitly PATIENT or DOCTOR (never ADMIN)
+        String role = (request.getRole() != null && !request.getRole().trim().isEmpty())
+                ? request.getRole().trim().toUpperCase() : "PATIENT";
+        if (!"PATIENT".equals(role) && !"DOCTOR".equals(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Self-registration is not permitted for role: " + role);
+        }
         newUser.setRole(role);
 
         newUser = userRepository.save(newUser);
 
-        // Create patient profile for PATIENT role
+        // Create patient or pending doctor profile
         if ("PATIENT".equals(role)) {
             Patient patient = new Patient();
             patient.setName(newUser.getName());
             patient.setUser(newUser);
             patientRepository.save(patient);
+        } else if ("DOCTOR".equals(role)) {
+            Doctor doctor = new Doctor();
+            doctor.setUser(newUser);
+            doctor.setStatus(Doctor.Status.PENDING);
+            doctorRepository.save(doctor);
         }
 
         // Send welcome email
@@ -377,14 +422,6 @@ public class AuthService {
                 return idToken.getPayload();
             } else {
                 logger.error("Google ID token verification returned null — token is invalid, expired, or audience mismatch");
-                
-                // If the token is validly signed but expiration/time validation failed due to system clock desync,
-                // let's fallback to the parsed token payload in development/simulation environments to allow testing.
-                if (parsedToken != null && parsedToken.getPayload() != null) {
-                    logger.warn("⚠️ Fallback to parsed token payload. The system clock might be out of sync. Proceeding for development convenience.");
-                    return parsedToken.getPayload();
-                }
-                
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Google token");
             }
         } catch (ResponseStatusException e) {

@@ -3,6 +3,7 @@ package com.healthcare.healthcare_system.controller;
 import com.healthcare.healthcare_system.entity.Hospital;
 import com.healthcare.healthcare_system.service.HospitalService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,7 +18,7 @@ public class HospitalController {
     private HospitalService hospitalService;
 
     @PostMapping
-    public Hospital addHospital(@RequestBody Hospital hospital) {
+    public Hospital addHospital(@Valid @RequestBody Hospital hospital) {
         return hospitalService.addHospital(hospital);
     }
 
@@ -32,7 +33,7 @@ public class HospitalController {
     }
 
     @PutMapping("/{id}")
-    public Hospital updateHospital(@PathVariable Long id, @RequestBody Hospital hospital) {
+    public Hospital updateHospital(@PathVariable Long id, @Valid @RequestBody Hospital hospital) {
         return hospitalService.updateHospital(id, hospital);
     }
 

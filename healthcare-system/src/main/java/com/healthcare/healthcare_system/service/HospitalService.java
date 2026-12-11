@@ -1,6 +1,7 @@
 package com.healthcare.healthcare_system.service;
 
 import com.healthcare.healthcare_system.entity.Hospital;
+import com.healthcare.healthcare_system.exception.ResourceNotFoundException;
 import com.healthcare.healthcare_system.repository.HospitalRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -23,7 +24,7 @@ public class HospitalService {
 
     public Hospital getHospitalById(Long id) {
         return hospitalRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Hospital not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Hospital not found"));
     }
 
     public Hospital updateHospital(Long id, Hospital updated) {

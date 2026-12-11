@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Optional;
 
@@ -95,7 +96,7 @@ public class AppointmentServiceTest {
         when(patientRepository.findById(1L)).thenReturn(Optional.of(samplePatient));
         when(doctorRepository.findById(2L)).thenReturn(Optional.of(sampleDoctor));
         when(slotRepository.findById(30L)).thenReturn(Optional.of(sampleSlot));
-        when(slotRepository.save(any(Slot.class))).thenReturn(sampleSlot);
+        when(slotRepository.claimSlotForBooking(eq(30L), any(), any())).thenReturn(1);
         when(appointmentRepository.save(any(Appointment.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Appointment booked = appointmentService.bookAppointment(1L, 2L, 30L, "Headache", null);
@@ -104,7 +105,7 @@ public class AppointmentServiceTest {
         assertTrue(sampleSlot.getIsBooked());
         assertNotNull(booked.getMeetingUrl());
         assertTrue(booked.getMeetingUrl().contains("meet.jit.si"));
-        verify(slotRepository).save(sampleSlot);
+        verify(slotRepository).claimSlotForBooking(eq(30L), any(), any());
         verify(appointmentRepository).save(any(Appointment.class));
     }
 
@@ -154,6 +155,48 @@ public class AppointmentServiceTest {
     }
 
     @Test
+    @DisplayName("Cancel appointment throws 400 Bad Request for NO_SHOW appointment")
+    void testCancelAppointment_NoShowRejected() {
+        sampleAppointment.setStatus(Appointment.Status.NO_SHOW);
+        when(appointmentRepository.findById(500L)).thenReturn(Optional.of(sampleAppointment));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> {
+            appointmentService.cancelAppointment(500L);
+        });
+
+        assertEquals(400, ex.getStatusCode().value());
+        verify(appointmentRepository, never()).save(any(Appointment.class));
+    }
+
+    @Test
+    @DisplayName("Cancel appointment throws 400 Bad Request when authenticated patient cancels within 2 hours of start time")
+    void testCancelAppointment_WithinTwoHoursRejected() {
+        LocalDateTime soon = LocalDateTime.now().plusMinutes(30);
+        sampleSlot.setSlotDate(soon.toLocalDate());
+        sampleSlot.setStartTime(soon.toLocalTime());
+        sampleSlot.setEndTime(soon.toLocalTime().plusMinutes(30));
+
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        "bruce@wayne.com", null,
+                        java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PATIENT"))
+                )
+        );
+        try {
+            when(appointmentRepository.findById(500L)).thenReturn(Optional.of(sampleAppointment));
+
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> {
+                appointmentService.cancelAppointment(500L);
+            });
+
+            assertEquals(400, ex.getStatusCode().value());
+            verify(appointmentRepository, never()).save(any(Appointment.class));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
     @DisplayName("Complete appointment updates status to COMPLETED and triggers notifications")
     void testCompleteAppointment_Success() {
         when(appointmentRepository.findById(500L)).thenReturn(Optional.of(sampleAppointment));
@@ -193,6 +236,7 @@ public class AppointmentServiceTest {
 
         when(appointmentRepository.findById(500L)).thenReturn(Optional.of(sampleAppointment));
         when(slotRepository.findById(31L)).thenReturn(Optional.of(newSlot));
+        when(slotRepository.claimSlotForBooking(eq(31L), any(), any())).thenReturn(1);
         when(appointmentRepository.save(any(Appointment.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Appointment rescheduled = appointmentService.rescheduleAppointment(500L, 31L);
@@ -202,7 +246,7 @@ public class AppointmentServiceTest {
         assertFalse(sampleSlot.getIsBooked());
         assertTrue(newSlot.getIsBooked());
         verify(slotRepository).save(sampleSlot);
-        verify(slotRepository).save(newSlot);
+        verify(slotRepository).claimSlotForBooking(eq(31L), any(), any());
     }
 
     @Test

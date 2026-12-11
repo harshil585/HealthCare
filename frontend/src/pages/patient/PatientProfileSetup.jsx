@@ -11,16 +11,19 @@ import { useData } from '../../context/DataContext';
 import { updatePatientProfile } from '../../services/api';
 import FloatingMedicalBg from '../../components/patient/dashboard/FloatingMedicalBg';
 
-const FadeUp = ({ children, delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
-  >
-    {children}
-  </motion.div>
-);
+const FadeUp = ({ children, delay = 0 }) => {
+  const MotionDiv = motion.div;
+  return (
+    <MotionDiv
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </MotionDiv>
+  );
+};
 
 const SectionTitle = ({ text, muted }) => (
   <div className="mb-12 text-center">
@@ -433,31 +436,23 @@ const PatientProfileSetup = () => {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxHeight: '350px', overflowY: 'auto', paddingRight: '6px' }}>
-                {[
-                  { device: 'Windows 11 (Chrome)', ip: '127.0.0.1 (Localhost)', time: 'Today, 11:52 AM', status: 'Active Session', current: true },
-                  { device: 'Windows 11 (Chrome)', ip: '127.0.0.1 (Localhost)', time: 'Today, 11:30 AM', status: 'Closed' },
-                  { device: 'Android 14 (Chrome Mobile)', ip: '192.168.1.102', time: 'Yesterday, 08:45 PM', status: 'Closed' },
-                  { device: 'macOS Sonoma (Safari)', ip: '172.16.5.4', time: 'Jun 04, 2026, 02:15 PM', status: 'Expired' }
-                ].map((log, index) => (
-                  <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '16px', borderRadius: 16, background: dark ? 'rgba(255,255,255,0.02)' : '#f8fafc', border: log.current ? '1px solid #2563eb' : `1px solid ${border}` }}>
-                    <div style={{ width: 42, height: 42, borderRadius: 12, background: log.current ? 'rgba(37,99,235,0.1)' : 'rgba(148,163,184,0.1)', color: log.current ? '#2563eb' : muted, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      {log.device.includes('Android') ? <Smartphone size={20} /> : <Laptop size={20} />}
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontWeight: 800, fontSize: 14 }}>{log.device}</span>
-                        {log.current && (
-                          <span style={{ background: 'rgba(37,99,235,0.1)', color: '#2563eb', padding: '2px 8px', borderRadius: 8, fontSize: 10, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Current</span>
-                        )}
-                      </div>
-                      <p style={{ fontSize: 12, color: muted }}>IP: {log.ip} · {log.time}</p>
-                    </div>
-                    <span style={{ fontSize: 12, fontWeight: 800, color: log.current ? '#22c55e' : muted }}>
-                      {log.status}
-                    </span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '16px', borderRadius: 16, background: dark ? 'rgba(255,255,255,0.02)' : '#f8fafc', border: '1px solid #2563eb' }}>
+                  <div style={{ width: 42, height: 42, borderRadius: 12, background: 'rgba(37,99,235,0.1)', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Laptop size={20} />
                   </div>
-                ))}
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontWeight: 800, fontSize: 14 }}>Current Browser Session</span>
+                      <span style={{ background: 'rgba(37,99,235,0.1)', color: '#2563eb', padding: '2px 8px', borderRadius: 8, fontSize: 10, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Active</span>
+                    </div>
+                    <p style={{ fontSize: 12, color: muted }}>Account: {user?.email || 'Authenticated User'} · Provider: {user?.authProvider || 'LOCAL'}</p>
+                  </div>
+                  <span style={{ fontSize: 12, fontWeight: 800, color: '#22c55e' }}>Signed In</span>
+                </div>
+                <p style={{ fontSize: 12, color: muted, margin: 0 }}>
+                  Historical IP/device login audit logs are not stored on the server in this version.
+                </p>
               </div>
             </motion.div>
           </motion.div>

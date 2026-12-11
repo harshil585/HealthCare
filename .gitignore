@@ -33,3 +33,12 @@ dist-ssr/
 *.local.properties
 application-local.properties
 application-dev.properties
+
+# Local Development Credential Notes (Never Commit)
+ADMIN_CREDENTIALS.md
+DOCTOR_TEST_ACCOUNTS.md
+
+# Personal Academic Reports & Signatures (Never Commit)
+Summer_Internship_Report.md
+Summer_Internship_Report.tex
+images/

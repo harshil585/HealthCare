@@ -1,25 +1,28 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { 
   User, Bell, Shield, Moon, Sun, Globe, Mail, 
-  Phone, ChevronRight, LogOut, Check, Activity, HeartPulse,
-  CheckCircle, AlertCircle, Eye, EyeOff
+  Phone, ChevronRight, LogOut,
+  CheckCircle
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import FloatingMedicalBg from '../../components/patient/dashboard/FloatingMedicalBg';
 
-const FadeUp = ({ children, delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
-  >
-    {children}
-  </motion.div>
-);
+const FadeUp = ({ children, delay = 0 }) => {
+  const MotionDiv = motion.div;
+  return (
+    <MotionDiv
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </MotionDiv>
+  );
+};
 
 const SectionTitle = ({ text, muted }) => (
   <div className="mb-12 text-center">
@@ -91,15 +94,14 @@ const Settings = () => {
       ]
     },
     { 
-      title: 'Security', 
+      title: 'Browser Preferences', 
       items: [
-        { icon: Shield, label: 'Change Password', action: true },
         { 
-          icon: Shield, label: 'Two-Factor Authentication', type: 'toggle',
+          icon: Shield, label: 'Two-Factor UI Flag (Local)', type: 'toggle',
           value: userPreferences.twoFactorEnabled,
           setter: () => {
             updateUserPreferences('twoFactorEnabled', !userPreferences.twoFactorEnabled);
-            showSaveSuccess(userPreferences.twoFactorEnabled ? '2FA disabled' : '2FA enabled');
+            showSaveSuccess(userPreferences.twoFactorEnabled ? '2FA preference disabled' : '2FA preference enabled');
           }
         },
       ]

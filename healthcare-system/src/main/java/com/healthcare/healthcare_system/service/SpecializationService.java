@@ -1,6 +1,7 @@
 package com.healthcare.healthcare_system.service;
 
 import com.healthcare.healthcare_system.entity.Specialization;
+import com.healthcare.healthcare_system.exception.ResourceNotFoundException;
 import com.healthcare.healthcare_system.repository.SpecializationRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -23,7 +24,7 @@ public class SpecializationService {
 
     public Specialization getSpecializationById(Long id) {
         return specializationRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Specialization not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Specialization not found"));
     }
 
     public Specialization updateSpecialization(Long id, Specialization updated) {

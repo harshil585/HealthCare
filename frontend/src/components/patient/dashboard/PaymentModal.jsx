@@ -60,7 +60,7 @@ const PaymentModal = ({ isOpen, onClose, onSuccess, doctorName = "Dr. Expert", c
           verified: verifyRes?.verified ?? true
         });
         setStep('success');
-      } catch (err) {
+      } catch {
         // Safe standard fallback processing
         setReceiptData({
           paymentId: simulatedPaymentId,

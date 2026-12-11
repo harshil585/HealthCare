@@ -1,11 +1,13 @@
 package com.healthcare.healthcare_system.controller;
 
-import com.healthcare.healthcare_system.dto.DoctorRegisterRequest;
+import com.healthcare.healthcare_system.dto.AdminDoctorCreateRequest;
+import com.healthcare.healthcare_system.dto.DoctorDTO;
 import com.healthcare.healthcare_system.dto.DoctorUpdateRequest;
 import com.healthcare.healthcare_system.entity.Doctor;
 import com.healthcare.healthcare_system.service.DoctorService;
-import com.healthcare.healthcare_system.service.AuthService;
+import com.healthcare.healthcare_system.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,63 +21,87 @@ public class DoctorController {
     @Autowired
     private DoctorService doctorService;
 
-    @Autowired
-    private AuthService authService;
-
-    // Add doctor
-    @PostMapping
-    public Doctor addDoctor(@RequestBody Doctor doctor) {
-        return doctorService.addDoctor(doctor);
+    private boolean canSeeContact(Doctor d) {
+        if (SecurityUtils.isAdmin()) return true;
+        String currentEmail = SecurityUtils.getCurrentEmail();
+        return currentEmail != null && d.getUser() != null && currentEmail.equalsIgnoreCase(d.getUser().getEmail());
     }
 
-    // Get all doctors
+    // Admin: Add doctor
+    @PostMapping
+    public DoctorDTO addDoctor(@Valid @RequestBody AdminDoctorCreateRequest request) {
+        return DoctorDTO.fromEntity(doctorService.createDoctorByAdmin(request), true);
+    }
+
+    // Get all doctors (Admin sees all; public/patients see approved & active only without private contact info)
     @GetMapping
-    public List<Doctor> getAllDoctors() {
-        return doctorService.getAllDoctors();
+    public List<DoctorDTO> getAllDoctors() {
+        boolean isAdmin = SecurityUtils.isAdmin();
+        return doctorService.getAllDoctors().stream()
+                .map(d -> DoctorDTO.fromEntity(d, isAdmin))
+                .toList();
     }
 
     // Update doctor
     @PutMapping("/{id}")
-    public Doctor update(@PathVariable Long id, @RequestBody DoctorUpdateRequest request) {
-        Doctor doctorDetails = new Doctor();
-        doctorDetails.setExperienceYears(request.getExperienceYears());
-        doctorDetails.setDocumentUrl(request.getDocumentUrl());
-        return doctorService.updateDoctor(id, doctorDetails, request.getName(), request.getSpecializationName(), request.getHospitalName(), request.getBiography());
+    public DoctorDTO update(@PathVariable Long id, @RequestBody DoctorUpdateRequest request) {
+        Doctor updated = doctorService.updateDoctor(id, request);
+        return DoctorDTO.fromEntity(updated, canSeeContact(updated));
     }
 
     // Get doctor by specialization
     @GetMapping("/specialization/{specializationId}")
-    public List<Doctor> getDoctorsBySpecialization(@PathVariable Long specializationId) {
-        return doctorService.getDoctorsBySpecialization(specializationId);
+    public List<DoctorDTO> getDoctorsBySpecialization(@PathVariable Long specializationId) {
+        boolean isAdmin = SecurityUtils.isAdmin();
+        return doctorService.getDoctorsBySpecialization(specializationId).stream()
+                .map(d -> DoctorDTO.fromEntity(d, isAdmin))
+                .toList();
     }
 
     // Get doctor by hospital
     @GetMapping("/hospital/{hospitalId}")
-    public List<Doctor> getDoctorsByHospital(@PathVariable Long hospitalId) {
-        return doctorService.getDoctorsByHospital(hospitalId);
+    public List<DoctorDTO> getDoctorsByHospital(@PathVariable Long hospitalId) {
+        boolean isAdmin = SecurityUtils.isAdmin();
+        return doctorService.getDoctorsByHospital(hospitalId).stream()
+                .map(d -> DoctorDTO.fromEntity(d, isAdmin))
+                .toList();
     }
 
     // Admin approve doctor
     @PutMapping("/{id}/approve")
-    public Doctor approveDoctor(@PathVariable Long id) {
-        return doctorService.approveDoctor(id);
+    public DoctorDTO approveDoctor(@PathVariable Long id) {
+        return DoctorDTO.fromEntity(doctorService.approveDoctor(id), true);
     }
 
     // Admin reject doctor
     @PutMapping("/{id}/reject")
-    public Doctor rejectDoctor(@PathVariable Long id) {
-        return doctorService.rejectDoctor(id);
+    public DoctorDTO rejectDoctor(@PathVariable Long id) {
+        return DoctorDTO.fromEntity(doctorService.rejectDoctor(id), true);
+    }
+
+    // Admin activate doctor
+    @PutMapping("/{id}/activate")
+    public DoctorDTO activateDoctor(@PathVariable Long id) {
+        return DoctorDTO.fromEntity(doctorService.setDoctorActive(id, true), true);
+    }
+
+    // Admin deactivate doctor
+    @PutMapping("/{id}/deactivate")
+    public DoctorDTO deactivateDoctor(@PathVariable Long id) {
+        return DoctorDTO.fromEntity(doctorService.setDoctorActive(id, false), true);
     }
 
     // Get doctor by ID
     @GetMapping("/{id}")
-    public Doctor getDoctorById(@PathVariable Long id) {
-        return doctorService.getDoctorById(id);
+    public DoctorDTO getDoctorById(@PathVariable Long id) {
+        Doctor d = doctorService.getDoctorById(id);
+        return DoctorDTO.fromEntity(d, canSeeContact(d));
     }
 
     // Get doctor by User ID
     @GetMapping("/user/{userId}")
-    public Doctor getDoctorByUserId(@PathVariable Long userId) {
-        return doctorService.getDoctorByUserId(userId);
+    public DoctorDTO getDoctorByUserId(@PathVariable Long userId) {
+        Doctor d = doctorService.getDoctorByUserId(userId);
+        return DoctorDTO.fromEntity(d, true);
     }
 }

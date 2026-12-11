@@ -1,6 +1,7 @@
 package com.healthcare.healthcare_system.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
 
 @Entity
 @Table(name = "Hospitals")
@@ -11,6 +12,7 @@ public class Hospital {
     @Column(name = "hospital_id")
     private Long hospitalId;
 
+    @NotBlank(message = "Hospital name is required")
     private String name;
     private String address;
     private String city;

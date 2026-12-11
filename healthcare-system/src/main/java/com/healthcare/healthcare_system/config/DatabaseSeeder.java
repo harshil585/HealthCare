@@ -57,8 +57,16 @@ public class DatabaseSeeder implements CommandLineRunner {
     @org.springframework.beans.factory.annotation.Value("${app.seed.enabled:true}")
     private boolean seedEnabled;
 
-    private int getEnvInt(String key, int defaultValue) {
+    private String getConfig(String key) {
         String val = System.getenv(key);
+        if (val == null || val.isEmpty()) {
+            val = System.getProperty(key);
+        }
+        return val;
+    }
+
+    private int getEnvInt(String key, int defaultValue) {
+        String val = getConfig(key);
         if (val != null) {
             try {
                 return Integer.parseInt(val);
@@ -79,13 +87,13 @@ public class DatabaseSeeder implements CommandLineRunner {
             return;
         }
 
-        String seedDbEnv = System.getenv("SEED_DB");
+        String seedDbEnv = getConfig("SEED_DB");
         if (seedDbEnv != null && seedDbEnv.equalsIgnoreCase("false")) {
             System.out.println("=== SEED_DB IS FALSE, SKIPPING SEEDING ===");
             return;
         }
 
-        String forceSeedEnv = System.getenv("FORCE_SEED");
+        String forceSeedEnv = getConfig("FORCE_SEED");
         boolean forceSeed = forceSeedEnv != null && forceSeedEnv.equalsIgnoreCase("true");
 
         if (!forceSeed && userRepository.count() > 0) {

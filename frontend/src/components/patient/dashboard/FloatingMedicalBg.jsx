@@ -5,6 +5,7 @@ import {
 import { motion } from 'framer-motion';
 
 const FloatingMedicalBg = () => {
+  const MotionDiv = motion.div;
   // A large collection of floating medical icons scattered beautifully across the screen
   const icons = [
     // Left-aligned items
@@ -50,7 +51,7 @@ const FloatingMedicalBg = () => {
 
       {/* Floating Medical Icons */}
       {icons.map((item, i) => (
-        <motion.div
+        <MotionDiv
           key={i}
           initial={{ opacity: 0, y: 0 }}
           animate={{ 
@@ -73,7 +74,7 @@ const FloatingMedicalBg = () => {
           className={item.color}
         >
           <item.Icon size={item.size} strokeWidth={1.2} />
-        </motion.div>
+        </MotionDiv>
       ))}
     </div>
   );

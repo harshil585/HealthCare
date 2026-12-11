@@ -1,6 +1,6 @@
 package com.healthcare.healthcare_system.controller;
 
-import com.healthcare.healthcare_system.entity.InAppNotification;
+import com.healthcare.healthcare_system.dto.InAppNotificationDTO;
 import com.healthcare.healthcare_system.service.InAppNotificationService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,18 +17,22 @@ public class InAppNotificationController {
     private InAppNotificationService notificationService;
 
     @GetMapping("/user/{userId}")
-    public List<InAppNotification> getNotifications(@PathVariable Long userId) {
-        return notificationService.getUserNotifications(userId);
+    public List<InAppNotificationDTO> getNotifications(@PathVariable Long userId) {
+        return notificationService.getUserNotifications(userId).stream()
+                .map(InAppNotificationDTO::fromEntity)
+                .toList();
     }
 
     @GetMapping("/user/{userId}/unread")
-    public List<InAppNotification> getUnreadNotifications(@PathVariable Long userId) {
-        return notificationService.getUnreadNotifications(userId);
+    public List<InAppNotificationDTO> getUnreadNotifications(@PathVariable Long userId) {
+        return notificationService.getUnreadNotifications(userId).stream()
+                .map(InAppNotificationDTO::fromEntity)
+                .toList();
     }
 
     @PutMapping("/{id}/read")
-    public InAppNotification markAsRead(@PathVariable Long id) {
-        return notificationService.markAsRead(id);
+    public InAppNotificationDTO markAsRead(@PathVariable Long id) {
+        return InAppNotificationDTO.fromEntity(notificationService.markAsRead(id));
     }
 
     @PutMapping("/user/{userId}/read-all")

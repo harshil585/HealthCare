@@ -1,5 +1,7 @@
 package com.healthcare.healthcare_system.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -18,6 +20,7 @@ public class User {
     @Column(unique = true)
     private String email;
 
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
 
     private String phone;
@@ -30,6 +33,7 @@ public class User {
     @Column(name = "is_active")
     private Boolean isActive;
 
+    @JsonIgnore
     @Column(name = "google_id", unique = true)
     private String googleId;
 

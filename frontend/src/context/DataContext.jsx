@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { useAuth } from './AuthContext';
 import {
@@ -31,6 +32,7 @@ export const DataProvider = ({ children }) => {
   const [specializations, setSpecializations] = useState([]);
   const [allAppointments, setAllAppointments] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [dataError, setDataError] = useState('');
   const [lastRefresh, setLastRefresh] = useState(null);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
 
@@ -76,6 +78,7 @@ export const DataProvider = ({ children }) => {
     if (!user || fetchLockRef.current) return;
     fetchLockRef.current = true;
     setLoading(true);
+    setDataError('');
 
     try {
       const actualUserId = user?.userId || user?.id;
@@ -83,9 +86,9 @@ export const DataProvider = ({ children }) => {
 
       // Always fetch shared lists
       const [doctorsData, hospitalsData, specializationsData] = await Promise.all([
-        getAllDoctors().catch(() => []),
-        searchHospitals().catch(() => []),
-        getAllSpecializations().catch(() => []),
+        getAllDoctors(),
+        searchHospitals(),
+        getAllSpecializations(),
       ]);
 
       if (!mountedRef.current) return;
@@ -93,7 +96,7 @@ export const DataProvider = ({ children }) => {
       setHospitals(hospitalsData || []);
       setSpecializations(specializationsData || []);
 
-      // Role-specific fetches
+      // Role-specific fetches (no synthetic mock fallbacks)
       if (role === 'PATIENT' && actualUserId) {
         try {
           const patientData = await getPatientByUserId(actualUserId);
@@ -106,25 +109,16 @@ export const DataProvider = ({ children }) => {
             setAppointments(apptsData || []);
           }
         } catch (e) {
-          console.error('Error fetching patient data, activating mock fallback:', e);
+          console.error('Error fetching patient data:', e);
           if (!mountedRef.current) return;
-          
           if (e.response && e.response.status === 404) {
             setMissingPatientRecord(true);
           } else {
             setMissingPatientRecord(false);
           }
-          
-          // Fallback patient profile to avoid breaking the frontend
-          setPatient({
-            id: 999,
-            name: user.name || 'Test Patient',
-            phone: user.phone || '+1 (555) 019-9234',
-            age: 30,
-            gender: 'MALE',
-            user: { id: actualUserId, name: user.name || 'Test Patient', email: user.email || 'patient@test.com' }
-          });
+          setPatient(null);
           setAppointments([]);
+          setDataError(e.response?.data?.message || 'Unable to load patient profile from server.');
         }
       }
 
@@ -140,40 +134,32 @@ export const DataProvider = ({ children }) => {
             setAppointments(apptsData || []);
           }
         } catch (e) {
-          console.error('Error fetching doctor data, activating mock fallback:', e);
+          console.error('Error fetching doctor data:', e);
           if (!mountedRef.current) return;
-          setDoctor({
-            id: 888,
-            doctorId: 888,
-            experienceYears: 8,
-            licenseNumber: 'LIC-888-NEXUS',
-            user: { id: actualUserId, name: user.name || 'Dr. Practitioner', email: user.email || 'doctor@test.com' },
-            specialization: { name: 'Cardiology' },
-            hospital: { name: 'HealthCare+ Central' },
-            status: 'APPROVED'
-          });
+          setDoctor(null);
           setAppointments([]);
+          setDataError(e.response?.data?.message || 'Unable to load doctor profile from server.');
         }
       }
 
       if (role === 'ADMIN') {
         try {
           const [allAppts, allPats] = await Promise.all([
-            getAllAppointments().catch(() => []),
-            getAllPatients().catch(() => []),
+            getAllAppointments(),
+            getAllPatients(),
           ]);
           if (!mountedRef.current) return;
           setAllAppointments(allAppts || []);
           setPatients(allPats || []);
         } catch (e) {
-          console.error('Error fetching admin data, activating mock fallback:', e);
+          console.error('Error fetching admin data:', e);
           if (!mountedRef.current) return;
           setAllAppointments([]);
           setPatients([]);
+          setDataError(e.response?.data?.message || 'Unable to load administrative records.');
         }
       }
 
-      // Fetch unread notifications for currently logged in user
       if (actualUserId) {
         try {
           const unreadNotifs = await getUnreadNotifications(actualUserId);
@@ -181,7 +167,7 @@ export const DataProvider = ({ children }) => {
             setUnreadNotificationsCount(unreadNotifs.length);
           }
         } catch (e) {
-          console.error("Failed to load notifications count:", e);
+          console.error('Failed to load notifications count:', e);
           if (mountedRef.current) {
             setUnreadNotificationsCount(0);
           }
@@ -193,6 +179,9 @@ export const DataProvider = ({ children }) => {
       }
     } catch (error) {
       console.error('DataContext fetch error:', error);
+      if (mountedRef.current) {
+        setDataError(error.response?.data?.message || 'Unable to synchronize data with server.');
+      }
     } finally {
       if (mountedRef.current) setLoading(false);
       fetchLockRef.current = false;
@@ -204,7 +193,6 @@ export const DataProvider = ({ children }) => {
     if (user) {
       fetchAllData();
     } else {
-      // Clear all data on logout
       setPatient(null);
       setMissingPatientRecord(false);
       setDoctor(null);
@@ -214,17 +202,18 @@ export const DataProvider = ({ children }) => {
       setPatients([]);
       setSpecializations([]);
       setAllAppointments([]);
+      setDataError('');
       setLastRefresh(null);
     }
   }, [user, fetchAllData]);
 
   // ── Invalidate & refetch (call after any CRUD) ───────────
   const invalidate = useCallback(async () => {
-    fetchLockRef.current = false; // Reset lock so refetch can proceed
+    fetchLockRef.current = false;
     await fetchAllData();
   }, [fetchAllData]);
 
-  // ── Notification preferences (persisted to localStorage) ─
+  // ── Notification preferences (browser UI preferences) ────
   const [notificationSettings, setNotificationSettings] = useState(() => {
     try {
       const stored = localStorage.getItem('hc_notification_settings');
@@ -246,7 +235,7 @@ export const DataProvider = ({ children }) => {
     });
   }, []);
 
-  // ── User preferences (persisted to localStorage) ─────────
+  // ── User preferences (browser UI preferences) ────────────
   const [userPreferences, setUserPreferences] = useState(() => {
     try {
       const stored = localStorage.getItem('hc_user_preferences');
@@ -266,7 +255,6 @@ export const DataProvider = ({ children }) => {
   }, []);
 
   const value = {
-    // Data
     patient,
     missingPatientRecord,
     doctor,
@@ -278,17 +266,14 @@ export const DataProvider = ({ children }) => {
     allAppointments,
     unreadNotificationsCount,
     setUnreadNotificationsCount,
-    // Derived stats
     patientStats,
     doctorStats,
     adminStats,
-    // Meta
     loading,
+    dataError,
     lastRefresh,
-    // Actions
     invalidate,
     fetchAllData,
-    // Settings
     notificationSettings,
     updateNotificationSettings,
     userPreferences,

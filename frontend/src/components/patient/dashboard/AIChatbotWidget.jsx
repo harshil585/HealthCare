@@ -53,7 +53,7 @@ const AIChatbotWidget = () => {
       };
 
       setMessages((prev) => [...prev, aiMsg]);
-    } catch (error) {
+    } catch {
       setMessages((prev) => [
         ...prev,
         {

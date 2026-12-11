@@ -11,7 +11,7 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
-  if (token && token !== 'mock-jwt-token' && token !== 'mock-token') {
+  if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -135,20 +135,8 @@ export const markAllNotificationsAsRead = async (userId) => {
 // 🔥 ENTERPRISE INTEGRATIONS API HELPERS
 
 export const analyzeSymptomsAI = async (symptoms) => {
-    try {
-        const response = await api.post('/integration/ai/analyze', { symptoms });
-        return response.data;
-    } catch (error) {
-        console.error("AI Analysis failed, utilizing offline fallback rules", error);
-        // Fallback mapping if backend server is unreachable
-        return {
-            symptomsAnalyzed: symptoms,
-            recommendedSpecialization: "General Physician",
-            advice: "Please consult a registered physician for detailed evaluation.",
-            urgencyLevel: "NORMAL",
-            aiProvider: "Client Fallback Engine"
-        };
-    }
+    const response = await api.post('/integration/ai/analyze', { symptoms });
+    return response.data;
 };
 
 export const updateAppointmentMeetingUrl = async (appointmentId, meetingUrl) => {
@@ -212,9 +200,23 @@ export const saveDoctorAvailability = async (doctorId, availabilityData) => {
     return response.data;
 };
 
-export const generateDoctorSlots = async (doctorId, daysLimit = 14) => {
+export const generateDoctorSlots = async (doctorId, daysLimit = 30) => {
     const response = await api.post(`/slot/availability/doctor/${doctorId}/generate?daysLimit=${daysLimit}`);
     return response.data;
+};
+
+export const getDoctorBlockedDates = async (doctorId) => {
+    const response = await api.get(`/slot/blocked-dates/doctor/${doctorId}`);
+    return response.data;
+};
+
+export const addDoctorBlockedDate = async (doctorId, blockedDate, reason = '') => {
+    const response = await api.post(`/slot/blocked-dates/doctor/${doctorId}`, { blockedDate, reason });
+    return response.data;
+};
+
+export const deleteDoctorBlockedDate = async (blockedDateId) => {
+    await api.delete(`/slot/blocked-dates/${blockedDateId}`);
 };
 
 // 🔥 ADMIN ENDPOINTS
@@ -299,6 +301,30 @@ export const reserveSlot = async (slotId) => {
 export const releaseSlot = async (slotId) => {
     const response = await api.post(`/slot/${slotId}/release`);
     return response.data;
+};
+
+export const createDoctorByAdmin = async (doctorData) => {
+    const response = await api.post('/doctor', doctorData);
+    return response.data;
+};
+
+export const activateDoctor = async (doctorId) => {
+    const response = await api.put(`/doctor/${doctorId}/activate`);
+    return response.data;
+};
+
+export const deactivateDoctor = async (doctorId) => {
+    const response = await api.put(`/doctor/${doctorId}/deactivate`);
+    return response.data;
+};
+
+export const updateAppointmentStatus = async (appointmentId, status) => {
+    const response = await api.put(`/appointment/${appointmentId}/status?status=${encodeURIComponent(status)}`);
+    return response.data;
+};
+
+export const deleteDoctorAvailability = async (availabilityId) => {
+    await api.delete(`/slot/availability/${availabilityId}`);
 };
 
 export default api;

@@ -39,7 +39,17 @@ public class IntegrationController {
     // 🔥 CREATE RAZORPAY ORDER
     @PostMapping("/payment/create")
     public Map<String, Object> createPaymentOrder(@RequestBody Map<String, Object> payload) {
-        Double amount = Double.valueOf(payload.getOrDefault("amount", "500").toString());
+        Double amount;
+        try {
+            amount = Double.valueOf(payload.getOrDefault("amount", "500").toString());
+            if (amount <= 0) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "Payment amount must be positive");
+            }
+        } catch (NumberFormatException e) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid payment amount");
+        }
         String currency = payload.getOrDefault("currency", "INR").toString();
         return paymentService.createOrder(amount, currency);
     }
