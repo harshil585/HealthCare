@@ -69,10 +69,10 @@ Health_Care/
         │   ├── config/             # SecurityConfig, CorsConfig, SwaggerConfig, DatabaseSeeder
         │   ├── controller/         # 12 REST controllers
         │   ├── dto/                # Request/Response DTOs with Bean Validation
-        │   ├── entity/             # 10 JPA entities
+        │   ├── entity/             # 11 JPA entities
         │   ├── exception/          # GlobalExceptionHandler, ResourceNotFoundException
         │   ├── filter/             # JwtAuthenticationFilter
-        │   ├── repository/         # 10 Spring Data JPA repositories
+        │   ├── repository/         # 11 Spring Data JPA repositories
         │   ├── scheduler/          # AppointmentScheduler, SlotGenerationScheduler
         │   ├── service/            # Business logic, concurrency, AI, notifications, payments
         │   └── util/               # JwtUtil, SecurityUtils
@@ -106,7 +106,7 @@ Health_Care/
 8. **`slots` (`Slot`)**: `slot_id` (PK), `doctor_id` (FK), `slot_date`, `start_time`, `end_time`, `is_booked`, `reserved_until`, `reserved_by_email`, `created_at` (unique constraint on `(doctor_id, slot_date, start_time)`).
 9. **`Appointments` (`Appointment`)**: `appointment_id` (PK), `patient_id` (FK), `doctor_id` (FK), `slot_id` (`@ManyToOne` -> `slots.slot_id` so cancelled slots can be re-booked), `status` (`BOOKED`, `CANCELLED`, `COMPLETED`, `NO_SHOW`), `symptoms`, `summary`, `meeting_url`, `medical_history_pdf`, `created_at`.
 10. **`Reviews` (`Review`)**: `review_id` (PK), `patient_id` (FK), `doctor_id` (FK), `rating`, `review_text`, `created_at`.
-11. **`in_app_notifications` (`InAppNotification`)**: `notification_id` (PK), `user_id` (FK -> `Users`), `message`, `is_read`, `created_at`.
+11. **`InAppNotifications` (`InAppNotification`)**: `notification_id` (PK), `user_id` (FK -> `Users`), `message`, `is_read`, `created_at`.
 
 ### Concurrent Slot Reservation Mechanism
 1. Clicking a slot triggers `POST /slot/{id}/reserve`. `SlotService.reserveSlot` verifies the slot is unbooked, the doctor is `APPROVED` and active, and the slot is in the future, then executes an atomic conditional JPA update (`SlotRepository.reserveSlotAtomicallyForUser`) setting `reserved_until = now + 3 minutes` and `reserved_by_email` to the caller's email only if `is_booked = false` and no active reservation by another user exists.
